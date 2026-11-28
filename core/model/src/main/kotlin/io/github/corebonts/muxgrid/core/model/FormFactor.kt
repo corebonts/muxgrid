@@ -3,6 +3,7 @@ package io.github.corebonts.muxgrid.core.model
 enum class FormFactor {
     PHONE,
     TV,
+    DESKTOP,
 }
 
 enum class HwDecPreset {
@@ -13,7 +14,9 @@ enum class HwDecPreset {
     companion object {
         fun defaultFor(formFactor: FormFactor): HwDecPreset = when (formFactor) {
             FormFactor.TV -> MEDIACODEC_ZERO_COPY
-            FormFactor.PHONE -> MEDIACODEC_COPY_BWDIF
+            FormFactor.PHONE,
+            FormFactor.DESKTOP,
+            -> MEDIACODEC_COPY_BWDIF
         }
     }
 }
@@ -42,7 +45,9 @@ enum class TimeshiftWindow(
     companion object {
         fun defaultFor(formFactor: FormFactor): TimeshiftWindow = when (formFactor) {
             FormFactor.TV -> GB_1
-            FormFactor.PHONE -> GB_2
+            FormFactor.PHONE,
+            FormFactor.DESKTOP,
+            -> GB_2
         }
 
         fun fromPersisted(raw: String?, formFactor: FormFactor): TimeshiftWindow = when (raw) {
@@ -89,7 +94,9 @@ enum class BackgroundPlaybackMode(
     companion object {
         fun defaultFor(formFactor: FormFactor): BackgroundPlaybackMode = when (formFactor) {
             FormFactor.PHONE -> PIP
-            FormFactor.TV -> OFF
+            FormFactor.TV,
+            FormFactor.DESKTOP,
+            -> OFF
         }
 
         fun fromPersisted(

@@ -6,9 +6,10 @@ import org.junit.jupiter.api.Test
 class BackgroundPlaybackModeTest {
 
     @Test
-    fun `defaults to PIP on phone and OFF on TV`() {
+    fun `defaults to PIP on phone and OFF on TV and desktop`() {
         assertEquals(BackgroundPlaybackMode.PIP, BackgroundPlaybackMode.defaultFor(FormFactor.PHONE))
         assertEquals(BackgroundPlaybackMode.OFF, BackgroundPlaybackMode.defaultFor(FormFactor.TV))
+        assertEquals(BackgroundPlaybackMode.OFF, BackgroundPlaybackMode.defaultFor(FormFactor.DESKTOP))
     }
 
     @Test

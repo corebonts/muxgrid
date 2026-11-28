@@ -30,3 +30,8 @@ google-services.json
 Thumbs.db
 *.log
 *.tmp
+
+# Local desktop native binaries (placed manually for packaging)
+desktop/resources/**/*.dll
+desktop/resources/**/*.so*
+desktop/resources/**/*.dylib

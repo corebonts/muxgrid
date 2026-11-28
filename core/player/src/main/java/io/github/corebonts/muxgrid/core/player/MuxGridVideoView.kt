@@ -19,15 +19,15 @@ class MuxGridVideoView(
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         val frame = holder.surfaceFrame
-        playbackEngine.attachSurface(holder.surface, frame.width(), frame.height())
+        (playbackEngine as? AndroidSurfaceHost)?.attachSurface(holder.surface, frame.width(), frame.height())
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        playbackEngine.updateSurfaceSize(width, height)
+        (playbackEngine as? AndroidSurfaceHost)?.updateSurfaceSize(width, height)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        playbackEngine.detachSurface()
+        (playbackEngine as? AndroidSurfaceHost)?.detachSurface()
     }
 
     override fun onDetachedFromWindow() {
