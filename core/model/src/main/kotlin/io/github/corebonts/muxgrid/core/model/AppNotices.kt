@@ -102,6 +102,12 @@ object AppNotices {
             url = "https://developer.android.com/jetpack",
             document = AppLicenseDocument.APACHE_2,
         ),
+        AppAttribution(
+            name = "JNA (Java Native Access)",
+            license = "Apache-2.0 / LGPL-2.1-or-later · Experimental desktop bindings",
+            url = "https://github.com/java-native-access/jna",
+            document = AppLicenseDocument.APACHE_2,
+        ),
     )
 
     /**

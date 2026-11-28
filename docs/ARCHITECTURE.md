@@ -10,13 +10,16 @@ Dependencies are kept strictly acyclic and shallow, with `:core:model` and `:cor
 
 ```text
 :app                    (AndroidManifest, MainActivity, DI container, form-factor router)
- ├── :feature:mobile    (Phone & tablet Compose Material 3 screens, touch player HUD, PiP, mini-player)
- ├── :feature:tv        (10-ft Compose for TV screens, D-pad player HUD, quick channel strip)
- ├── :core:designsystem (Broadcast Monitor colors, typography, shapes, shared badges & onboarding)
- ├── :core:player       (PlaybackEngine, MpvPlaybackEngine, LocalMediaProxy, MediaSessionService)
- ├── :core:data         (TvheadendRepository, TvheadendStore, DataStore+Tink prefs, PiconFetcher)
+ ├── :feature:mobile    (Android-only: Phone & tablet Compose M3 screens, PiP, mini-player)
+ ├── :feature:tv        (KMP Android + Desktop JVM: 10-ft TV & keyboard/mouse UI)
+ ├── :core:designsystem (KMP: Broadcast Monitor tokens, AGSL/SkSL shaders, strings)
+ ├── :core:player-core  (Pure JVM: PlaybackEngine, BaseMpvPlaybackEngine, LocalMediaProxy, binary-search growing MKV seeker)
+ ├── :core:player       (Android: mpv-android-lib adapter, SurfaceView, Media3 MediaSessionService)
+ ├── :core:data         (KMP: TvheadendRepository, TvheadendStore, DataStore + Tink/DPAPI, PiconFetcher)
  ├── :core:htsp         (Pure JVM: binary htsmsg codec, HtspClient, HtspSession, HtspVfsClient)
- └── :core:model        (Pure JVM: immutable domain models, PlaybackState, ServerProfile)
+ ├── :core:model        (Pure JVM: immutable domain models, PlaybackState, FormFactor, ServerProfile)
+ ├── :desktop:player    (Experimental Desktop JVM: JNA libmpv binding, D3D11VA, AWT Canvas + transparent HUD ComposeDialog)
+ └── :desktop           (Experimental Desktop JVM: local Compose Desktop app shell & packaging)
 ```
 
 ### Unified Phone + TV APK

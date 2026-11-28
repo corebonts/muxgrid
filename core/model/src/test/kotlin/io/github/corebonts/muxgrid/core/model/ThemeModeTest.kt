@@ -9,6 +9,7 @@ class ThemeModeTest {
     fun defaultForReturnsAmberAcrossFormFactors() {
         assertEquals(ThemeMode.AMBER, ThemeMode.defaultFor(FormFactor.PHONE))
         assertEquals(ThemeMode.AMBER, ThemeMode.defaultFor(FormFactor.TV))
+        assertEquals(ThemeMode.AMBER, ThemeMode.defaultFor(FormFactor.DESKTOP))
     }
 
     @Test

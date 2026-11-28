@@ -51,7 +51,12 @@ Third-Party Software & Attributions
    - Copyright (c) Google LLC
    - License: Apache License, Version 2.0
 
-8. Android Jetpack (Compose, Compose for TV, Media3, DataStore, Lifecycle) & Kotlin Coroutines
+8. Android Jetpack (Compose, Media3, DataStore, Lifecycle) & Kotlin Coroutines
    - Projects: https://developer.android.com/jetpack | https://github.com/Kotlin/kotlinx.coroutines
    - Copyright (c) The Android Open Source Project / JetBrains s.r.o.
    - License: Apache License, Version 2.0
+
+9. Java Native Access (JNA) — Experimental Desktop target only
+   - Project: https://github.com/java-native-access/jna
+   - Copyright (c) JNA Contributors
+   - License: Apache License, Version 2.0 / LGPL-2.1-or-later

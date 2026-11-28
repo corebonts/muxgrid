@@ -52,7 +52,8 @@ Built as a **single unified codebase** producing ABI-split APKs for Android phon
   - Persistent mini-player bar and unified **Background Playback** selector (`Off`, `Audio` with `vid=no` backgrounding, or `PiP`) in Settings, with automatic radio backgrounding.
 - **Tailored Mobile & 10-ft TV Controls:**
   - **Mobile:** Swipeable category/filter tabs on Live TV and Recordings, unified player timeline transport (`|<` / `>|` for Start Over, Chase-Play, and Live), double-tap seek (`-10s` / `+30s`), vertical edge drags for brightness and volume, aspect ratio selector, in-player **Playback Info** diagnostics, persisted subtitle preferences, Quick-Zap channel drawer, adaptive tablet/landscape layout, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector (English & Hungarian, plus Android 13+ per-app language), configurable **Start Screen**, and Haze backdrop blur on non-video chrome.
-  - **Android TV:** Collapsible left Navigation Rail (`androidx.tv:tv-material`), instant `Ch+`/`Ch-` / D-pad Up/Down zapping with minimal OSD, unified player timeline transport (`|<` / `>|`), progressive D-pad seeking (`10s → 30s → 1m → 5m → 10m` tap ladder with gear-locked continuous hold capped at `30s`), in-player **Playback Info** panel, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector, configurable **Start Screen**, and an overlay Quick Channel Strip.
+  - **Android TV:** Collapsible left Navigation Rail, instant `Ch+`/`Ch-` / D-pad Up/Down zapping with minimal OSD, unified player timeline transport (`|<` / `>|`), progressive D-pad seeking (`10s → 30s → 1m → 5m → 10m` tap ladder with gear-locked continuous hold capped at `30s`), in-player **Playback Info** panel, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector, configurable **Start Screen**, and an overlay Quick Channel Strip.
+  - **Desktop / Windows *(Experimental — Local Builds Only)*:** Reuses `:feature:tv` via Compose Multiplatform Desktop (`Windows x64` tuned for D3D11VA / `d3d11va-copy` + `bwdif` deinterlacing, plus Linux dev support) with full keyboard controls (`Arrows`, `Enter`, `Esc`/`Backspace`, `Space`/`K` play/pause, `J`/`L` seek, `PageUp`/`PageDown` zap, `F`/`F11`/`Alt+Enter` fullscreen, `S` tracks/aspect, `I` info, `1`–`4` tabs, `/` EPG search) and mouse controls (click, hover, double-click fullscreen, timeline click-to-seek). Android & Android TV remain the primary target.
 
 ## Server Setup (Tvheadend)
 
@@ -107,6 +108,21 @@ For fast local testing with release-like ART AOT performance on Android TV (skip
 adb install -r app/build/outputs/apk/noDebug/app-armeabi-v7a-noDebug.apk
 ```
 
+### Desktop / Windows (Experimental — Local Builds)
+
+Desktop builds require **JDK 17** and native **`libmpv`**. On Windows x64, download an official `libmpv-2.dll` (for example from shinchiro's `mpv-winbuild` releases) and place it either on `PATH` or at `desktop/resources/windows-x64/libmpv-2.dll` (gitignored) before bundling:
+
+```bash
+# Run directly from source (requires libmpv-2.dll on Windows or libmpv.so.2 on Linux)
+./gradlew :desktop:run
+
+# Run desktop JVM unit tests
+./gradlew :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test
+
+# Build a self-contained local desktop image (bundles JRE 17 + desktop/resources/<os-arch>)
+./gradlew :desktop:createDistributable
+```
+
 ### Signed Release Builds (Optional)
 
 To sign release builds (`./gradlew assembleRelease`), create a gitignored `keystore.properties` in the repo root:
@@ -124,18 +140,18 @@ Alternatively, provide `MUXGRID_KEYSTORE_PATH`, `MUXGRID_KEYSTORE_PASSWORD`, `MU
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                    Unified Android APK (Phone + TV)                     │
+│       Unified Multiplatform Core + Android (Primary) + Desktop (Exp.)   │
 │                                                                         │
-│  :feature:mobile (Compose M3)          :feature:tv (Compose for TV)     │
+│  :feature:mobile (Android M3)     :feature:tv (KMP Android + Desktop)   │
 │                └──────────────┬───────────────┘                         │
 │                               ▼                                         │
-│      :core:data (Reactive StateFlow Store + DataStore Preferences)      │
+│     :core:data (KMP StateFlow Store + DataStore + Encrypted Creds)      │
+│     :core:designsystem (KMP Tokens, Shaders, Generated String Catalog)  │
 │              ┌────────────────┴─────────────────┐                       │
 │              ▼                                  ▼                       │
-│  :core:htsp (Pure Kotlin TCP)        :core:player (PlaybackEngine)      │
-│  • Channels, EPG, DVR push sync      • libmpv (1080i, MP2, DVBSUB)      │
-│  • Auth tickets (getTicket)          • Live pause/rewind ring buffer    │
-│  • fileOpen/Read/Stat (growing DVR)  • Media3 MediaSessionService + PiP │
+│  :core:htsp (Pure Kotlin TCP)      :core:player-core (Playback + Seek)  │
+│  • Channels, EPG, DVR push sync    ├── :core:player (Android + Media3)  │
+│  • Auth tickets & VFS tail-follow  └── :desktop:player (Exp. JNA mpv)   │
 └──────────────┬──────────────────────────────────┬───────────────────────┘
                │ HTSP (9982/tcp)                  │ HTTP (9981/tcp, pass / dvrfile)
                ▼                                  ▼
@@ -163,7 +179,8 @@ Alternatively, provide `MUXGRID_KEYSTORE_PATH`, `MUXGRID_KEYSTORE_PASSWORD`, `MU
 - **[Coil 3](https://coil-kt.github.io/coil/)** & **[OkHttp](https://square.github.io/okhttp/)** — Channel picon fetching (HTSP VFS + HTTP Digest/Basic fallback) and image caching.
 - **[Google Tink](https://developers.google.com/tink)** — Android Keystore-backed AEAD credential encryption.
 - **[Google Material Symbols](https://fonts.google.com/icons)** — Rounded icon vector paths embedded in `:core:designsystem`.
-- **[Android Jetpack](https://developer.android.com/jetpack)** & **[Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines)** — Compose, Compose for TV (`androidx.tv`), Media3 (`MediaSessionService`), and DataStore.
+- **[Android Jetpack](https://developer.android.com/jetpack)**, **[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/)**, & **[Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines)** — Compose UI, Media3 (`MediaSessionService`), DataStore, and experimental desktop packaging.
+- **[JNA (Java Native Access)](https://github.com/java-native-access/jna)** — Native `libmpv` FFI bindings and Win32 DPAPI / sleep-guard calls for the experimental desktop client.
 
 See [NOTICE](./NOTICE) for full third-party copyright and license notices. The same attributions plus the complete **GPLv3** and **Apache-2.0** license texts are bundled and readable offline in **Settings → App Info → Licenses & Notices**.
 
