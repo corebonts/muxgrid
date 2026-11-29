@@ -2,10 +2,17 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
-## [Unreleased]
+## [0.10.0] — 2026-11-29 — Crossing platform borders
 
-- Added experimental desktop previews for Linux x86-64 (AppImage) and Windows x64 (portable ZIP) with bundled Java and separately installed libmpv.
-- Added a Fullscreen switch in desktop Settings → General, synchronized with the keyboard shortcuts and double-click gesture.
+### Experimental Desktop Client (Linux & Windows)
+- Added an experimental **Compose Multiplatform desktop client** (`:desktop`, `:desktop:player`) for **Linux x86-64** and **Windows x64**, sharing `:core:data`, `:core:designsystem`, `:core:player-core`, and the 10-ft `:feature:tv` UI with Android.
+- Added JNA-based `libmpv` playback (`DesktopMpvClient`, `DesktopMpvPlaybackEngine`, `DesktopMpvSoftwareRenderer`, `DesktopVideoStage`) with Linux playback stabilization, desktop config/cache persistence (`DesktopPlatformDataContext`), and JVM/Skia shader renderers for the root canvas backdrop and Ambient Radio Glow.
+- Added desktop **mouse and keyboard controls** (`DesktopHover`, `TvDesktopInteraction`): hover states, pointer-over-video HUD reveal, clickable timeline seeking, close button, tab shortcuts (`1–4`), guide search (`/`), and player shortcuts (`F`, `Alt+Enter`, `F11`, `Space`/`K`, `J`/`L`, `Page Up`/`Page Down`, `S`, `I`).
+- Added a **Fullscreen** toggle in desktop **Settings → General** (persisted and synchronized with keyboard shortcuts and double-click), restored fullscreen state across launches, and added branded app icons (`muxgrid-icon.png`, `muxgrid.ico`) and an in-app **Exit** control.
+
+### Desktop Packaging, CI & Documentation
+- Added automated **Linux x86-64 AppImage** and **Windows x64 portable ZIP** packaging (`scripts/package_desktop.py`, `.github/workflows/desktop.yml`) integrated into the GitHub Release workflow (`.github/workflows/release.yml`), bundling the Temurin JDK 17 runtime and third-party license notices (`desktop/packaging/THIRD-PARTY.md`, `NOTICE`) while using a separately installed `libmpv`.
+- Added the desktop setup, controls, and packaging guide in `docs/DESKTOP.md` and updated `README.md`.
 
 ## [0.9.0] — 2026-11-27 — Tune in, glow up
 

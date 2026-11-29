@@ -64,8 +64,8 @@ abstract class GenerateDesktopBuildInfoTask : DefaultTask() {
 }
 
 val generateDesktopBuildInfo = tasks.register<GenerateDesktopBuildInfoTask>("generateDesktopBuildInfo") {
-    versionName.set("0.9.0")
-    versionCode.set(9)
+    versionName.set("0.10.0")
+    versionCode.set(10)
     buildSha.set(
         providers.exec {
             commandLine("git", "rev-parse", "--short=7", "HEAD")
@@ -106,7 +106,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.AppImage, TargetFormat.Deb)
             packageName = "MuxGrid"
-            packageVersion = "0.9.0"
+            packageVersion = "0.10.0"
             description = "MuxGrid Desktop (Experimental) — Native Tvheadend Client"
             vendor = "MuxGrid"
             appResourcesRootDir.set(layout.projectDirectory.dir("resources"))
