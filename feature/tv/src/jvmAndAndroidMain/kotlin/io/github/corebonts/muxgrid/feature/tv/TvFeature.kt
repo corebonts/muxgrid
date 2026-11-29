@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -725,6 +726,7 @@ fun TvRoot(
     playbackEngine: PlaybackEngine,
     appInfo: AppBuildInfo = AppBuildInfo(versionName = "", versionCode = 0, buildSha = ""),
     onToggleFullscreen: (() -> Unit)? = null,
+    isFullscreen: Boolean = false,
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -743,6 +745,7 @@ fun TvRoot(
             playbackEngine = playbackEngine,
             appInfo = appInfo,
             onToggleFullscreen = onToggleFullscreen,
+            isFullscreen = isFullscreen,
         )
     }
 }
@@ -754,6 +757,7 @@ private fun TvContent(
     playbackEngine: PlaybackEngine,
     appInfo: AppBuildInfo,
     onToggleFullscreen: (() -> Unit)?,
+    isFullscreen: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val profile by repository.serverProfile.collectAsState()
@@ -1120,6 +1124,8 @@ private fun TvContent(
                                     appInfo = appInfo,
                                     focusMemory = focusMemory,
                                     focusRequestNonce = contentFocusRequestNonce,
+                                    isFullscreen = isFullscreen,
+                                    onToggleFullscreen = onToggleFullscreen,
                                     onSelectStartScreen = { screen ->
                                         scope.launch { repository.setStartScreen(screen) }
                                     },
@@ -2135,6 +2141,8 @@ private fun TvSettingsTab(
     appInfo: AppBuildInfo,
     focusMemory: TvFocusMemory,
     focusRequestNonce: Int,
+    isFullscreen: Boolean,
+    onToggleFullscreen: (() -> Unit)?,
     onSelectStartScreen: (StartScreen) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSetRadioAmbientGlowEnabled: (Boolean) -> Unit,
@@ -2241,6 +2249,8 @@ private fun TvSettingsTab(
                             radioAmbientGlowEnabled = radioAmbientGlowEnabled,
                             onSelectStartScreen = onSelectStartScreen,
                             onSelectThemeMode = onSelectThemeMode,
+                            isFullscreen = isFullscreen,
+                            onToggleFullscreen = onToggleFullscreen,
                             onSetRadioAmbientGlowEnabled = onSetRadioAmbientGlowEnabled,
                         )
                     }
@@ -2289,6 +2299,8 @@ private fun TvSettingsTab(
                     radioAmbientGlowEnabled = radioAmbientGlowEnabled,
                     onSelectStartScreen = onSelectStartScreen,
                     onSelectThemeMode = onSelectThemeMode,
+                    isFullscreen = isFullscreen,
+                    onToggleFullscreen = onToggleFullscreen,
                     onSetRadioAmbientGlowEnabled = onSetRadioAmbientGlowEnabled,
                 )
                 TvDecoderTimeshiftSettingsCard(
@@ -2674,6 +2686,8 @@ private fun TvGeneralSettingsCard(
     startScreen: StartScreen,
     themeMode: ThemeMode,
     radioAmbientGlowEnabled: Boolean,
+    isFullscreen: Boolean,
+    onToggleFullscreen: (() -> Unit)?,
     onSelectStartScreen: (StartScreen) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSetRadioAmbientGlowEnabled: (Boolean) -> Unit,
@@ -2841,52 +2855,65 @@ private fun TvGeneralSettingsCard(
 
         MuxGridDivider()
 
-        val glowFocusedState = remember { mutableStateOf(false) }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .tvFocusableSurface(
-                    focusedState = glowFocusedState,
-                    cornerRadius = MuxGridRadii.Control,
-                    containerColor = MuxGridColors.CardSurfaceElevated,
-                    focusedContainerColor = MuxGridColors.CardSurfaceElevated,
-                    focusBorderColor = MuxGridColors.FocusBorder,
-                    focusBorderWidth = MuxGridBorders.Focused,
-                    unfocusedBorderColor = MuxGridColors.CardBorder,
-                    unfocusedBorderWidth = MuxGridBorders.Hairline,
-                    focusedScale = 1.015f,
-                )
-                .onFocusChanged { if (glowFocusedState.value != it.isFocused) glowFocusedState.value = it.isFocused }
-                .pointerHoverIcon(PointerIcon.Hand)
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                    role = Role.Switch,
-                    onClick = { onSetRadioAmbientGlowEnabled(!radioAmbientGlowEnabled) },
-                )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides MuxGridColors.TextPrimary) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = muxStringResource(MuxGridRes.string.settings_radio_ambient_glow),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                MuxGridSwitch(
-                    checked = radioAmbientGlowEnabled,
-                    onCheckedChange = onSetRadioAmbientGlowEnabled,
-                )
-            }
+        TvSettingsSwitchRow(
+            label = muxStringResource(MuxGridRes.string.settings_radio_ambient_glow),
+            checked = radioAmbientGlowEnabled,
+            onCheckedChange = onSetRadioAmbientGlowEnabled,
+        )
+
+        if (onToggleFullscreen != null) {
+            TvSettingsSwitchRow(
+                label = muxStringResource(MuxGridRes.string.settings_fullscreen),
+                checked = isFullscreen,
+                onCheckedChange = { onToggleFullscreen() },
+            )
         }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun TvSettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val focusedState = remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tvFocusableSurface(
+                focusedState = focusedState,
+                cornerRadius = MuxGridRadii.Control,
+                containerColor = MuxGridColors.CardSurfaceElevated,
+                focusedContainerColor = MuxGridColors.CardSurfaceElevated,
+                focusBorderColor = MuxGridColors.FocusBorder,
+                focusBorderWidth = MuxGridBorders.Focused,
+                unfocusedBorderColor = MuxGridColors.CardBorder,
+                unfocusedBorderWidth = MuxGridBorders.Hairline,
+                focusedScale = 1.015f,
+            )
+            .onFocusChanged { focusedState.value = it.isFocused }
+            .pointerHoverIcon(PointerIcon.Hand)
+            .toggleable(
+                value = checked,
+                interactionSource = null,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            color = MuxGridColors.TextPrimary,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        MuxGridSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

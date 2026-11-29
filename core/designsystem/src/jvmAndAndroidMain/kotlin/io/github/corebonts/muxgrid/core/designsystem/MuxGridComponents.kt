@@ -975,7 +975,7 @@ fun EpgLiveProgressSection(
 @Composable
 fun MuxGridSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val trackColor by animateColorAsState(
@@ -998,8 +998,13 @@ fun MuxGridSwitch(
             .size(width = 38.dp, height = 22.dp)
             .clip(MuxGridShapes.Pill)
             .background(trackColor)
-            .semantics { role = Role.Switch }
-            .clickable { onCheckedChange(!checked) },
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.semantics { role = Role.Switch }.clickable { onCheckedChange(!checked) }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(

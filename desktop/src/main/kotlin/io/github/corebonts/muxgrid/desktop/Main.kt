@@ -93,12 +93,37 @@ fun main() {
 
         val backStack = remember { DesktopBackStack() }
 
+        var placementBeforeFullscreen by remember {
+            mutableStateOf(
+                if (initialPlacement.isMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+            )
+        }
+        var lastFloatingWidth by remember { mutableStateOf(initialPlacement.width) }
+        var lastFloatingHeight by remember { mutableStateOf(initialPlacement.height) }
+
         fun toggleFullscreen() {
-            windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
-                WindowPlacement.Floating
+            if (windowState.placement == WindowPlacement.Fullscreen) {
+                windowState.placement = placementBeforeFullscreen
             } else {
-                WindowPlacement.Fullscreen
+                placementBeforeFullscreen = windowState.placement
+                windowState.placement = WindowPlacement.Fullscreen
             }
+        }
+
+        fun currentPlacement(): DesktopWindowPlacement {
+            val pos = windowState.position as? WindowPosition.Absolute
+            val placement = windowState.placement
+            val isFloating = placement == WindowPlacement.Floating
+            val isFullscreen = placement == WindowPlacement.Fullscreen
+            return DesktopWindowPlacement(
+                x = pos?.x?.value?.roundToInt(),
+                y = pos?.y?.value?.roundToInt(),
+                width = if (isFloating) windowState.size.width.value.roundToInt() else lastFloatingWidth,
+                height = if (isFloating) windowState.size.height.value.roundToInt() else lastFloatingHeight,
+                isMaximized = placement == WindowPlacement.Maximized ||
+                    (isFullscreen && placementBeforeFullscreen == WindowPlacement.Maximized),
+                isFullscreen = isFullscreen,
+            )
         }
 
         fun handleWindowKeyEvent(event: KeyEvent): Boolean {
@@ -114,22 +139,8 @@ fun main() {
         }
 
         fun persistAndExit() {
-            val pos = windowState.position
-            val x = (pos as? WindowPosition.Absolute)?.x?.value?.roundToInt()
-            val y = (pos as? WindowPosition.Absolute)?.y?.value?.roundToInt()
             runBlocking {
-                runCatching {
-                    container.saveWindowPlacement(
-                        DesktopWindowPlacement(
-                            x = x,
-                            y = y,
-                            width = windowState.size.width.value.roundToInt().coerceAtLeast(640),
-                            height = windowState.size.height.value.roundToInt().coerceAtLeast(360),
-                            isMaximized = windowState.placement == WindowPlacement.Maximized,
-                            isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
-                        ),
-                    )
-                }
+                runCatching { container.saveWindowPlacement(currentPlacement()) }
             }
             container.shutdown()
             exitApplication()
@@ -149,29 +160,13 @@ fun main() {
             }
 
             // Persist placement changes in background without blocking the UI thread
-            var lastNonMaxWidth by remember { mutableStateOf(initialPlacement.width) }
-            var lastNonMaxHeight by remember { mutableStateOf(initialPlacement.height) }
             LaunchedEffect(windowState.size, windowState.position, windowState.placement) {
                 if (windowState.placement == WindowPlacement.Floating) {
-                    val w = windowState.size.width.value.roundToInt()
-                    val h = windowState.size.height.value.roundToInt()
-                    if (w >= 640 && h >= 360) {
-                        lastNonMaxWidth = w
-                        lastNonMaxHeight = h
-                    }
+                    lastFloatingWidth = windowState.size.width.value.roundToInt()
+                    lastFloatingHeight = windowState.size.height.value.roundToInt()
                 }
                 delay(400)
-                val pos = windowState.position
-                container.saveWindowPlacement(
-                    DesktopWindowPlacement(
-                        x = (pos as? WindowPosition.Absolute)?.x?.value?.roundToInt(),
-                        y = (pos as? WindowPosition.Absolute)?.y?.value?.roundToInt(),
-                        width = lastNonMaxWidth,
-                        height = lastNonMaxHeight,
-                        isMaximized = windowState.placement == WindowPlacement.Maximized,
-                        isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
-                    ),
-                )
+                container.saveWindowPlacement(currentPlacement())
             }
 
             val localeTag by container.appLanguageTag.collectAsState(initial = "")
@@ -236,6 +231,7 @@ fun main() {
                             repository = container.repository,
                             playbackEngine = container.playbackEngine,
                             appInfo = DesktopBuildInfo.asAppBuildInfo(),
+                            isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
                             onToggleFullscreen = ::toggleFullscreen,
                         )
                         DesktopToastOverlay(
