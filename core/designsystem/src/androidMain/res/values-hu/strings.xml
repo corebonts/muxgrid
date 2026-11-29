@@ -276,6 +276,8 @@
     <string name="settings_github">GitHub</string>
     <string name="settings_licenses_title">Licencek és jogi nyilatkozatok</string>
     <string name="settings_licenses_subtitle">Nyílt forráskódú licencek · GPL-3.0-or-later</string>
+    <string name="settings_desktop_licenses_subtitle">Nyílt forráskódú összetevők</string>
+    <string name="settings_desktop_licenses_distribution_note">A MuxGrid Apache-2.0 licencű. Az asztali csomagok Java futtatókörnyezetet tartalmaznak, és külön telepített libmpv-t használnak. A futtatókörnyezet licencei és forráskódja a csomag tájékoztatójában találhatók.</string>
     <string name="settings_licenses_distribution_note">A MuxGrid forráskódja Apache-2.0 licencű. Az előre fordított libmpv/FFmpeg binárisokat (mpv-android-lib) tartalmazó APK-k GPL-3.0-or-later licenc alatt kerülnek terjesztésre.</string>
     <string name="settings_licenses_tv_scroll_hint">Nyomd meg a VISSZA vagy ▼ gombot a szöveg elhagyásához.</string>
     <string name="settings_debug_info_title">Hibakeresési adatok</string>

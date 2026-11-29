@@ -1,10 +1,13 @@
-MuxGrid — Tvheadend Android Client (Phone + Android TV)
+MuxGrid — Tvheadend Client
 Copyright 2026 corebonts
 
 This product's source code is licensed under the Apache License, Version 2.0.
 Compiled APKs that bundle prebuilt libmpv and FFmpeg native binaries
 (via mpv-android-lib) are subject to the GNU General Public License v3.0
 or later (GPL-3.0-or-later): https://www.gnu.org/licenses/gpl-3.0.txt
+
+The Linux AppImage and Windows ZIP use an independently installed libmpv.
+See desktop/packaging/THIRD-PARTY.md for their runtime licenses and sources.
 
 =========================================================================
 Third-Party Software & Attributions

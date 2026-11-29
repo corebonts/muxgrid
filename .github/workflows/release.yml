@@ -10,12 +10,27 @@ on:
         description: "Existing git tag to build and publish (e.g. v0.6.0)"
         required: true
         type: string
+      include_desktop:
+        description: Build and publish desktop previews for a tag that supports them
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
+  desktop:
+    if: github.event_name != 'workflow_dispatch' || inputs.include_desktop
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
   release:
+    needs: desktop
+    if: ${{ !cancelled() && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -83,7 +98,17 @@ jobs:
           MUXGRID_KEY_PASSWORD: ${{ secrets.MUXGRID_KEY_PASSWORD }}
         run: ./gradlew test assembleRelease
 
+      - name: Download desktop packages
+        if: needs.desktop.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: muxgrid-desktop-*
+          path: release-assets
+          merge-multiple: true
+
       - name: Verify signatures and prepare release assets
+        env:
+          INCLUDE_DESKTOP: ${{ needs.desktop.result == 'success' }}
         run: |
           APK_DIR="app/build/outputs/apk/release"
           ARM64_SRC="$APK_DIR/app-arm64-v8a-release.apk"
@@ -104,11 +129,16 @@ jobs:
           fi
 
           mkdir -p release-assets
+          if [[ "$INCLUDE_DESKTOP" == "true" ]]; then
+            test -f "release-assets/muxgrid-${RELEASE_TAG}-linux-x86_64.AppImage"
+            test -f "release-assets/muxgrid-${RELEASE_TAG}-windows-x86_64.zip"
+          fi
+
           cp "$ARM64_SRC" "release-assets/muxgrid-${RELEASE_TAG}-arm64-v8a.apk"
           cp "$ARM32_SRC" "release-assets/muxgrid-${RELEASE_TAG}-armeabi-v7a.apk"
           (
             cd release-assets
-            sha256sum "muxgrid-${RELEASE_TAG}-arm64-v8a.apk" "muxgrid-${RELEASE_TAG}-armeabi-v7a.apk" > SHA256SUMS.txt
+            sha256sum muxgrid-* > SHA256SUMS.txt
           )
           cat release-assets/SHA256SUMS.txt
 
@@ -142,13 +172,28 @@ jobs:
           | :--- | :--- |
           | \`muxgrid-${RELEASE_TAG}-arm64-v8a.apk\` | Android phones, tablets, and 64-bit Android TV / Google TV (Android 9+) |
           | \`muxgrid-${RELEASE_TAG}-armeabi-v7a.apk\` | 32-bit Android TV / Google TV devices (Android 9+) |
-          | \`SHA256SUMS.txt\` | SHA-256 checksums for verifying downloaded APKs |
+          | \`SHA256SUMS.txt\` | SHA-256 checksums for verifying downloads |
 
           ### License & Binary Attribution
           While MuxGrid's source code is licensed under Apache-2.0, these compiled APKs bundle prebuilt \`libmpv\` and \`FFmpeg\` native libraries via \`mpv-android-lib\` (built with \`--enable-gpl --enable-version3\`) and are therefore distributed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**.
 
           Upstream source code and build scripts for the bundled native libraries are available at [abdallahmehiz/mpv-android](https://github.com/abdallahmehiz/mpv-android), [mpv-player/mpv](https://github.com/mpv-player/mpv), and [FFmpeg/FFmpeg](https://github.com/FFmpeg/FFmpeg). See [NOTICE](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/NOTICE) for full third-party attributions.
           EOF
+            if [[ -f "release-assets/muxgrid-${RELEASE_TAG}-linux-x86_64.AppImage" ]]; then
+              cat <<EOF
+
+          ### Desktop previews
+
+          | File | Platform |
+          | :--- | :--- |
+          | \`muxgrid-${RELEASE_TAG}-linux-x86_64.AppImage\` | Linux x86-64 |
+          | \`muxgrid-${RELEASE_TAG}-windows-x86_64.zip\` | Windows x64 |
+
+          Both packages include Java. Install libmpv separately for playback.
+          See the [desktop guide](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/docs/DESKTOP.md)
+          for setup and licensing details.
+          EOF
+            fi
           } > "$NOTES_FILE"
 
       - name: Publish GitHub Release
@@ -163,16 +208,12 @@ jobs:
 
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" \
-              "release-assets/muxgrid-${RELEASE_TAG}-arm64-v8a.apk" \
-              "release-assets/muxgrid-${RELEASE_TAG}-armeabi-v7a.apk" \
-              "release-assets/SHA256SUMS.txt" \
+              release-assets/muxgrid-* release-assets/SHA256SUMS.txt \
               --clobber
             gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
           else
             gh release create "$RELEASE_TAG" \
-              "release-assets/muxgrid-${RELEASE_TAG}-arm64-v8a.apk" \
-              "release-assets/muxgrid-${RELEASE_TAG}-armeabi-v7a.apk" \
-              "release-assets/SHA256SUMS.txt" \
+              release-assets/muxgrid-* release-assets/SHA256SUMS.txt \
               --title "$RELEASE_TITLE" \
               --notes-file "$NOTES_FILE" \
               $PRERELEASE_FLAG
