@@ -118,7 +118,11 @@ compose.desktop {
                 "java.sql",
                 "jdk.unsupported",
             )
+            linux {
+                iconFile.set(project.file("src/main/resources/muxgrid-icon.png"))
+            }
             windows {
+                iconFile.set(project.file("packaging/muxgrid.ico"))
                 menuGroup = "MuxGrid"
                 shortcut = true
                 perUserInstall = true

@@ -28,6 +28,7 @@
     <string name="nav_guide">Műsorújság</string>
     <string name="nav_recordings">Felvételek</string>
     <string name="nav_settings">Beállítások</string>
+    <string name="nav_exit">Kilépés</string>
 
     <!-- Relative Dates & Time -->
     <string name="date_today">Ma</string>

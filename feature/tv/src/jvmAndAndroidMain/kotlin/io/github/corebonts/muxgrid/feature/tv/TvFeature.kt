@@ -727,6 +727,7 @@ fun TvRoot(
     appInfo: AppBuildInfo = AppBuildInfo(versionName = "", versionCode = 0, buildSha = ""),
     onToggleFullscreen: (() -> Unit)? = null,
     isFullscreen: Boolean = false,
+    onExitApplication: (() -> Unit)? = null,
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -746,6 +747,7 @@ fun TvRoot(
             appInfo = appInfo,
             onToggleFullscreen = onToggleFullscreen,
             isFullscreen = isFullscreen,
+            onExitApplication = onExitApplication,
         )
     }
 }
@@ -758,6 +760,7 @@ private fun TvContent(
     appInfo: AppBuildInfo,
     onToggleFullscreen: (() -> Unit)?,
     isFullscreen: Boolean,
+    onExitApplication: (() -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     val profile by repository.serverProfile.collectAsState()
@@ -1165,6 +1168,7 @@ private fun TvContent(
                     allowFocus = allowRailFocus,
                     focusRequestNonce = railFocusRequestNonce,
                     settingsStatusDotColor = statusDotColor,
+                    onExitApplication = onExitApplication,
                     onRailFocusChanged = { railHasFocus = it },
                     onSelectTab = { tab ->
                         hasDeliveredInitialContentFocus = true
@@ -1280,6 +1284,7 @@ private fun TvNavigationRail(
     allowFocus: Boolean,
     focusRequestNonce: Int,
     settingsStatusDotColor: Color?,
+    onExitApplication: (() -> Unit)?,
     onRailFocusChanged: (Boolean) -> Unit,
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -1350,18 +1355,32 @@ private fun TvNavigationRail(
                 }
             }
 
-            val settingsSelected = activeTab == MainTab.SETTINGS
-            TvRailItem(
-                icon = MainTab.SETTINGS.icon(settingsSelected),
-                label = MainTab.SETTINGS.label(),
-                selected = settingsSelected,
-                allowFocus = allowFocus,
-                labelAlpha = labelAlpha,
-                railSurfaceColor = railSurfaceColor,
-                statusDotColor = settingsStatusDotColor,
-                onClick = { onSelectTab(MainTab.SETTINGS) },
-                modifier = Modifier.focusRequester(tabFocusRequesters.getValue(MainTab.SETTINGS)),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val settingsSelected = activeTab == MainTab.SETTINGS
+                TvRailItem(
+                    icon = MainTab.SETTINGS.icon(settingsSelected),
+                    label = MainTab.SETTINGS.label(),
+                    selected = settingsSelected,
+                    allowFocus = allowFocus,
+                    labelAlpha = labelAlpha,
+                    railSurfaceColor = railSurfaceColor,
+                    statusDotColor = settingsStatusDotColor,
+                    onClick = { onSelectTab(MainTab.SETTINGS) },
+                    modifier = Modifier.focusRequester(tabFocusRequesters.getValue(MainTab.SETTINGS)),
+                )
+                if (onExitApplication != null) {
+                    TvRailItem(
+                        icon = MuxGridIcons.Logout,
+                        label = muxStringResource(MuxGridRes.string.nav_exit),
+                        selected = false,
+                        allowFocus = allowFocus,
+                        labelAlpha = labelAlpha,
+                        railSurfaceColor = railSurfaceColor,
+                        onClick = onExitApplication,
+                        itemRole = Role.Button,
+                    )
+                }
+            }
         }
         Box(
             modifier = Modifier
@@ -1383,6 +1402,7 @@ private fun TvRailItem(
     modifier: Modifier = Modifier,
     railSurfaceColor: Color = MuxGridColors.CardSurfaceAlt,
     statusDotColor: Color? = null,
+    itemRole: Role = Role.Tab,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val containerColor = when {
@@ -1412,7 +1432,7 @@ private fun TvRailItem(
                 onClick = onClick,
             )
             .clearAndSetSemantics {
-                role = Role.Tab
+                role = itemRole
                 contentDescription = label
             },
         contentAlignment = Alignment.CenterStart,

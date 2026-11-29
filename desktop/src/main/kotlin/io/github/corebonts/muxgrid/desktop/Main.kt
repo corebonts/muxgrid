@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -56,6 +59,7 @@ import io.github.corebonts.muxgrid.feature.tv.TvRoot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Image
 import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.KeyboardFocusManager
@@ -92,6 +96,12 @@ fun main() {
         )
 
         val backStack = remember { DesktopBackStack() }
+        val appIcon = remember {
+            val resource = checkNotNull(ClassLoader.getSystemResourceAsStream("muxgrid-icon.png"))
+            val bytes = resource.use { it.readBytes() }
+            Image.makeFromEncoded(bytes).use { BitmapPainter(it.toComposeImageBitmap()) }
+        }
+        var composeWindow by remember { mutableStateOf<ComposeWindow?>(null) }
 
         var placementBeforeFullscreen by remember {
             mutableStateOf(
@@ -103,6 +113,18 @@ fun main() {
 
         fun toggleFullscreen() {
             if (windowState.placement == WindowPlacement.Fullscreen) {
+                // Compose's Maximized placement does not clear native fullscreen.
+                if (placementBeforeFullscreen == WindowPlacement.Maximized) {
+                    composeWindow?.apply {
+                        val device = graphicsConfiguration.device
+                        if (device.fullScreenWindow === this) {
+                            device.fullScreenWindow = null
+                        } else if (placement == WindowPlacement.Fullscreen) {
+                            placement = WindowPlacement.Floating
+                        }
+                        placement = WindowPlacement.Maximized
+                    }
+                }
                 windowState.placement = placementBeforeFullscreen
             } else {
                 placementBeforeFullscreen = windowState.placement
@@ -150,8 +172,13 @@ fun main() {
             onCloseRequest = ::persistAndExit,
             state = windowState,
             title = "MuxGrid (Experimental)",
+            icon = appIcon,
             onPreviewKeyEvent = ::handleWindowKeyEvent,
         ) {
+            DisposableEffect(window) {
+                composeWindow = window
+                onDispose { composeWindow = null }
+            }
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(800, 480)
                 window.background = AwtColor.BLACK
@@ -233,6 +260,7 @@ fun main() {
                             appInfo = DesktopBuildInfo.asAppBuildInfo(),
                             isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
                             onToggleFullscreen = ::toggleFullscreen,
+                            onExitApplication = ::persistAndExit,
                         )
                         DesktopToastOverlay(
                             message = activeToast,

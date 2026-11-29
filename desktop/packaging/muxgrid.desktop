@@ -4,5 +4,6 @@ Name=MuxGrid
 Comment=Watch live TV and recordings from Tvheadend
 Exec=MuxGrid
 Icon=muxgrid
+StartupWMClass=io-github-corebonts-muxgrid-desktop-MainKt
 Terminal=false
 Categories=AudioVideo;Video;Player;

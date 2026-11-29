@@ -38,6 +38,7 @@ class MuxGridIconsTest {
             MuxGridIcons.ChannelsList,
             MuxGridIcons.ArrowBack,
             MuxGridIcons.Close,
+            MuxGridIcons.Logout,
             MuxGridIcons.ChevronLeft,
             MuxGridIcons.ChevronRight,
             MuxGridIcons.ExpandMore,
@@ -62,7 +63,7 @@ class MuxGridIconsTest {
             MuxGridIcons.Info,
             MuxGridIcons.MoreHoriz,
         )
-        assertEquals(52, icons.size)
+        assertEquals(53, icons.size)
         icons.forEach { vector ->
             assertEquals(24f, vector.defaultWidth.value, "${vector.name} width")
             assertEquals(24f, vector.defaultHeight.value, "${vector.name} height")
