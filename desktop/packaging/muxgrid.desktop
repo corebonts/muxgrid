@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MuxGrid
+Comment=Watch live TV and recordings from Tvheadend
+Exec=MuxGrid
+Icon=muxgrid
+Terminal=false
+Categories=AudioVideo;Video;Player;

@@ -2,6 +2,11 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
+## [Unreleased]
+
+- Added experimental desktop previews for Linux x86-64 (AppImage) and Windows x64 (portable ZIP) with bundled Java and separately installed libmpv.
+- Added a Fullscreen switch in desktop Settings → General, synchronized with the keyboard shortcuts and double-click gesture.
+
 ## [0.9.0] — 2026-11-27 — Tune in, glow up
 
 ### 4-Theme Redesign & Cross-Platform UX

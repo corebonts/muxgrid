@@ -1,0 +1,101 @@
+name: Desktop previews
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git tag to package
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+            extension: AppImage
+          - runner: windows-2025
+            platform: windows-x86_64
+            extension: zip
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ inputs.ref }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17.0.21.1+2"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Test and build the Linux app image
+        if: runner.os == 'Linux'
+        run: ./gradlew :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test :desktop:createDistributable
+
+      - name: Test and build the Windows app image
+        if: runner.os == 'Windows'
+        run: .\gradlew.bat :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test :desktop:createDistributable
+
+      - name: Package the desktop app
+        shell: bash
+        run: python scripts/package_desktop.py "${RELEASE_TAG:-${GITHUB_SHA:0:7}}"
+
+      - name: Verify AppImage structure
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          appimage="$PWD/desktop/build/dist/muxgrid-${RELEASE_TAG:-${GITHUB_SHA:0:7}}-linux-x86_64.AppImage"
+          cd "$RUNNER_TEMP"
+          "$appimage" --appimage-extract > /dev/null
+          test -x squashfs-root/AppRun
+          test -x squashfs-root/usr/bin/MuxGrid
+          test -f squashfs-root/usr/lib/runtime/legal/java.base/LICENSE
+          test -f squashfs-root/usr/share/licenses/muxgrid/SOURCE.txt
+          test -f squashfs-root/usr/share/licenses/muxgrid/appimage-runtime/libfuse-LGPL-2.1.txt
+
+      - name: Verify Windows ZIP structure
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem desktop/build/dist/*.zip -File
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $env:RUNNER_TEMP
+          $required = @(
+            "MuxGrid/MuxGrid.exe",
+            "MuxGrid/README.txt",
+            "MuxGrid/runtime/legal/java.base/LICENSE",
+            "MuxGrid/licenses/SOURCE.txt"
+          )
+          foreach ($file in $required) {
+            if (!(Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP $file) -PathType Leaf)) {
+              throw "The Windows ZIP is missing $file"
+            }
+          }
+
+      - name: Upload desktop package
+        uses: actions/upload-artifact@v7
+        with:
+          name: muxgrid-desktop-${{ matrix.platform }}
+          path: desktop/build/dist/*.${{ matrix.extension }}
+          if-no-files-found: error
+          compression-level: 0

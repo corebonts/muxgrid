@@ -3068,7 +3068,10 @@ private fun TvAppInfoSettingsCard(
 
         TvSettingsActionRow(
             title = muxStringResource(MuxGridRes.string.settings_licenses_title),
-            subtitle = muxStringResource(MuxGridRes.string.settings_licenses_subtitle),
+            subtitle = muxStringResource(
+                if (platformIsDesktop()) MuxGridRes.string.settings_desktop_licenses_subtitle
+                else MuxGridRes.string.settings_licenses_subtitle,
+            ),
             contentDescription = muxStringResource(MuxGridRes.string.a11y_show_licenses),
             onClick = onOpenLicenses,
         )
@@ -3125,7 +3128,10 @@ private fun TvLicensesDialog(
                 color = MuxGridColors.TextPrimary,
             )
             Text(
-                text = muxStringResource(MuxGridRes.string.settings_licenses_distribution_note),
+                text = muxStringResource(
+                    if (platformIsDesktop()) MuxGridRes.string.settings_desktop_licenses_distribution_note
+                    else MuxGridRes.string.settings_licenses_distribution_note,
+                ),
                 style = MuxGridType.CardSubtitle,
                 fontSize = 13.sp,
                 color = MuxGridColors.TextSecondary,

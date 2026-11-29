@@ -53,7 +53,7 @@ Built as a **single unified codebase** producing ABI-split APKs for Android phon
 - **Tailored Mobile & 10-ft TV Controls:**
   - **Mobile:** Swipeable category/filter tabs on Live TV and Recordings, unified player timeline transport (`|<` / `>|` for Start Over, Chase-Play, and Live), double-tap seek (`-10s` / `+30s`), vertical edge drags for brightness and volume, aspect ratio selector, in-player **Playback Info** diagnostics, persisted subtitle preferences, Quick-Zap channel drawer, adaptive tablet/landscape layout, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector (English & Hungarian, plus Android 13+ per-app language), configurable **Start Screen**, and Haze backdrop blur on non-video chrome.
   - **Android TV:** Collapsible left Navigation Rail, instant `Ch+`/`Ch-` / D-pad Up/Down zapping with minimal OSD, unified player timeline transport (`|<` / `>|`), progressive D-pad seeking (`10s → 30s → 1m → 5m → 10m` tap ladder with gear-locked continuous hold capped at `30s`), in-player **Playback Info** panel, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector, configurable **Start Screen**, and an overlay Quick Channel Strip.
-  - **Desktop on Linux and Windows x64 *(Experimental — Local Builds Only)*:** Reuses `:feature:tv` via Compose Multiplatform Desktop (`Windows x64` tuned for D3D11VA / `d3d11va-copy` + `bwdif` deinterlacing) with keyboard navigation (`Tab`, `Shift+Tab`, and the arrow keys move focus, and `Enter` activates the focused control). Playback shortcuts include `Esc`/`Backspace`, `Space`/`K` to play or pause, `J`/`L` to seek, `PageUp`/`PageDown` to change channels, `F`/`F11`/`Alt+Enter` for fullscreen, `S` for tracks and aspect ratio, and `I` for playback info. Use `1`–`4` to switch tabs and `/` to search the EPG. The sidebar expands on hover, and moving the mouse over the player reveals the controls, including the top-right close button that stops playback. Double-click the video to toggle fullscreen or click the timeline to seek. Android & Android TV remain the primary target.
+  - **Desktop on Linux and Windows x64 *(Experimental)*:** Reuses `:feature:tv` via Compose Multiplatform Desktop (`Windows x64` tuned for D3D11VA / `d3d11va-copy` + `bwdif` deinterlacing) with keyboard navigation (`Tab`, `Shift+Tab`, and the arrow keys move focus, and `Enter` activates the focused control). Playback shortcuts include `Esc`/`Backspace`, `Space`/`K` to play or pause, `J`/`L` to seek, `PageUp`/`PageDown` to change channels, `F`/`F11`/`Alt+Enter` for fullscreen, `S` for tracks and aspect ratio, and `I` for playback info. Use `1`–`4` to switch tabs and `/` to search the EPG. The sidebar expands on hover, and moving the mouse over the player reveals the controls, including the top-right close button that stops playback. Double-click the video to toggle fullscreen or click the timeline to seek. Android & Android TV remain the primary target.
 
 ## Server Setup (Tvheadend)
 
@@ -74,7 +74,11 @@ Prebuilt signed APKs are published on **[GitHub Releases](https://github.com/cor
 - **Phone / Tablet / 64-bit Android TV (`arm64-v8a`):** `muxgrid-vX.Y.Z-arm64-v8a.apk`
 - **32-bit Android TV (`armeabi-v7a`):** `muxgrid-vX.Y.Z-armeabi-v7a.apk`
 
-Each release includes a `SHA256SUMS.txt` file for verifying APK integrity.
+Each release includes a `SHA256SUMS.txt` file for verifying downloads.
+
+Desktop previews use a **Linux x86-64 AppImage** or a **Windows x64 portable ZIP**.
+Both include Java and use a separately installed libmpv. See the
+[desktop guide](./docs/DESKTOP.md) for downloads, setup, controls, and licenses.
 
 ## Build & Install from Source
 
@@ -108,36 +112,9 @@ For fast local testing with release-like ART AOT performance on Android TV (skip
 adb install -r app/build/outputs/apk/noDebug/app-armeabi-v7a-noDebug.apk
 ```
 
-### Desktop on Linux and Windows x64 (Experimental — Local Builds)
+### Desktop on Linux and Windows x64 (Experimental)
 
-Install **JDK 17** and the native **libmpv** library, then run the commands below from the repository root.
-
-**Linux** — Install the package that provides `libmpv.so.2` for your distribution.
-
-```bash
-./gradlew :desktop:run
-```
-
-To build and launch a local app image on Linux:
-
-```bash
-./gradlew :desktop:createDistributable
-./desktop/build/compose/binaries/main/app/MuxGrid/bin/MuxGrid
-```
-
-**Windows x64** — Put `libmpv-2.dll` in a directory on `PATH`. For local packaging, you can also place it at `desktop/resources/windows-x64/libmpv-2.dll` (gitignored).
-
-```powershell
-.\gradlew.bat :desktop:run
-```
-
-To build a local app image on Windows, run `.\gradlew.bat :desktop:createDistributable`, then open `desktop/build/compose/binaries/main/app/MuxGrid/MuxGrid.exe`.
-
-To run the desktop JVM tests on Linux, use the command below. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
-
-```bash
-./gradlew :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test
-```
+See the [desktop guide](./docs/DESKTOP.md) for local runs, app images, and packages.
 
 ### Signed Release Builds (Optional)
 
@@ -206,4 +183,5 @@ Architected, researched, designed, and implemented with the assistance of **Goog
 ## License
 
 - **Source Code ([LICENSE](./LICENSE)):** The original Kotlin source code, documentation, and assets in this repository are licensed under the **[Apache License, Version 2.0](./LICENSE)**.
-- **Compiled Binaries / APKs:** Compiled builds link and bundle prebuilt `libmpv` and `FFmpeg` native binaries via `io.github.abdallahmehiz:mpv-android-lib:0.2.1` (built with `--enable-gpl --enable-version3`), so distributed APKs are governed by the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. Upstream source and build scripts for the bundled native libraries are available at [`abdallahmehiz/mpv-android`](https://github.com/abdallahmehiz/mpv-android), [`mpv-player/mpv`](https://github.com/mpv-player/mpv), and [`FFmpeg/FFmpeg`](https://github.com/FFmpeg/FFmpeg). The playback engine is isolated behind the `PlaybackEngine` interface in `:core:player` so the rest of the codebase remains modular and reusable under Apache-2.0.
+- **Android APKs:** The APKs link and bundle prebuilt `libmpv` and `FFmpeg` native binaries via `io.github.abdallahmehiz:mpv-android-lib:0.2.1` (built with `--enable-gpl --enable-version3`), so distributed APKs are governed by the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. Upstream source and build scripts for the bundled native libraries are available at [`abdallahmehiz/mpv-android`](https://github.com/abdallahmehiz/mpv-android), [`mpv-player/mpv`](https://github.com/mpv-player/mpv), and [`FFmpeg/FFmpeg`](https://github.com/FFmpeg/FFmpeg). The playback engine is isolated behind the `PlaybackEngine` interface in `:core:player` so the rest of the codebase remains modular and reusable under Apache-2.0.
+- **Desktop previews:** See the [desktop package notices](./desktop/packaging/THIRD-PARTY.md) for the included OpenJDK and AppImage runtimes and the separately installed playback library.
