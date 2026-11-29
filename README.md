@@ -53,7 +53,7 @@ Built as a **single unified codebase** producing ABI-split APKs for Android phon
 - **Tailored Mobile & 10-ft TV Controls:**
   - **Mobile:** Swipeable category/filter tabs on Live TV and Recordings, unified player timeline transport (`|<` / `>|` for Start Over, Chase-Play, and Live), double-tap seek (`-10s` / `+30s`), vertical edge drags for brightness and volume, aspect ratio selector, in-player **Playback Info** diagnostics, persisted subtitle preferences, Quick-Zap channel drawer, adaptive tablet/landscape layout, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector (English & Hungarian, plus Android 13+ per-app language), configurable **Start Screen**, and Haze backdrop blur on non-video chrome.
   - **Android TV:** Collapsible left Navigation Rail, instant `Ch+`/`Ch-` / D-pad Up/Down zapping with minimal OSD, unified player timeline transport (`|<` / `>|`), progressive D-pad seeking (`10s → 30s → 1m → 5m → 10m` tap ladder with gear-locked continuous hold capped at `30s`), in-player **Playback Info** panel, 4 dark themes (**Amber**, **Carbon**, **Aurora**, **Indigo**) with shader-backed backdrops, **Radio Ambient Glow** toggle, in-app **Language** selector, configurable **Start Screen**, and an overlay Quick Channel Strip.
-  - **Desktop / Windows *(Experimental — Local Builds Only)*:** Reuses `:feature:tv` via Compose Multiplatform Desktop (`Windows x64` tuned for D3D11VA / `d3d11va-copy` + `bwdif` deinterlacing, plus Linux dev support) with keyboard navigation (`Tab`, `Shift+Tab`, and the arrow keys move focus, and `Enter` activates the focused control). Playback shortcuts include `Esc`/`Backspace`, `Space`/`K` to play or pause, `J`/`L` to seek, `PageUp`/`PageDown` to change channels, `F`/`F11`/`Alt+Enter` for fullscreen, `S` for tracks and aspect ratio, and `I` for playback info. Use `1`–`4` to switch tabs and `/` to search the EPG. The sidebar expands on hover, and moving the mouse over the player reveals the controls, including the top-right close button that stops playback. Double-click the video to toggle fullscreen or click the timeline to seek. Android & Android TV remain the primary target.
+  - **Desktop on Linux and Windows x64 *(Experimental — Local Builds Only)*:** Reuses `:feature:tv` via Compose Multiplatform Desktop (`Windows x64` tuned for D3D11VA / `d3d11va-copy` + `bwdif` deinterlacing) with keyboard navigation (`Tab`, `Shift+Tab`, and the arrow keys move focus, and `Enter` activates the focused control). Playback shortcuts include `Esc`/`Backspace`, `Space`/`K` to play or pause, `J`/`L` to seek, `PageUp`/`PageDown` to change channels, `F`/`F11`/`Alt+Enter` for fullscreen, `S` for tracks and aspect ratio, and `I` for playback info. Use `1`–`4` to switch tabs and `/` to search the EPG. The sidebar expands on hover, and moving the mouse over the player reveals the controls, including the top-right close button that stops playback. Double-click the video to toggle fullscreen or click the timeline to seek. Android & Android TV remain the primary target.
 
 ## Server Setup (Tvheadend)
 
@@ -108,19 +108,35 @@ For fast local testing with release-like ART AOT performance on Android TV (skip
 adb install -r app/build/outputs/apk/noDebug/app-armeabi-v7a-noDebug.apk
 ```
 
-### Desktop / Windows (Experimental — Local Builds)
+### Desktop on Linux and Windows x64 (Experimental — Local Builds)
 
-Desktop builds require **JDK 17** and native **`libmpv`**. On Windows x64, download an official `libmpv-2.dll` (for example from shinchiro's `mpv-winbuild` releases) and place it either on `PATH` or at `desktop/resources/windows-x64/libmpv-2.dll` (gitignored) before bundling:
+Install **JDK 17** and the native **libmpv** library, then run the commands below from the repository root.
+
+**Linux** — Install the package that provides `libmpv.so.2` for your distribution.
 
 ```bash
-# Run directly from source (requires libmpv-2.dll on Windows or libmpv.so.2 on Linux)
 ./gradlew :desktop:run
+```
 
-# Run desktop JVM unit tests
-./gradlew :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test
+To build and launch a local app image on Linux:
 
-# Build a self-contained local desktop image (bundles JRE 17 + desktop/resources/<os-arch>)
+```bash
 ./gradlew :desktop:createDistributable
+./desktop/build/compose/binaries/main/app/MuxGrid/bin/MuxGrid
+```
+
+**Windows x64** — Put `libmpv-2.dll` in a directory on `PATH`. For local packaging, you can also place it at `desktop/resources/windows-x64/libmpv-2.dll` (gitignored).
+
+```powershell
+.\gradlew.bat :desktop:run
+```
+
+To build a local app image on Windows, run `.\gradlew.bat :desktop:createDistributable`, then open `desktop/build/compose/binaries/main/app/MuxGrid/MuxGrid.exe`.
+
+To run the desktop JVM tests on Linux, use the command below. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
+
+```bash
+./gradlew :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test
 ```
 
 ### Signed Release Builds (Optional)
