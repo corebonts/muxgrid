@@ -366,6 +366,7 @@ fun <T> MuxGridSegmentedControl(
                         .widthIn(min = slotMinWidth)
                         .clip(segmentShape)
                         .background(bg)
+                        .desktopHover(6.dp)
                         .then(
                             if (selected && !(isTv && focused)) {
                                 Modifier.border(MuxGridBorders.Hairline, activeBorder, segmentShape)
@@ -448,6 +449,7 @@ fun MuxGridThemeSwatchPicker(
                     .clip(tileShape)
                     .background(if (selected) MuxGridColors.CardSurfaceElevated else MuxGridColors.SegmentedTrack)
                     .border(borderWidth, borderColor, tileShape)
+                    .desktopHover(MuxGridRadii.Control)
                     .then(
                         if (isTv) {
                             Modifier

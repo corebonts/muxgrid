@@ -16,7 +16,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -94,6 +96,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import io.github.corebonts.muxgrid.core.designsystem.AppLanguageSupport
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridRes
 import io.github.corebonts.muxgrid.core.designsystem.PlatformBackHandler
+import io.github.corebonts.muxgrid.core.designsystem.desktopHover
 import io.github.corebonts.muxgrid.core.designsystem.formatDebugInfoReport
 import io.github.corebonts.muxgrid.core.designsystem.localizedCapabilitySummary
 import io.github.corebonts.muxgrid.core.designsystem.localizedConnectionStatusText
@@ -288,6 +291,7 @@ internal class TvFocusMemory {
  * Draw-phase-only TV focus background, rounded border, and optional subtle scale so D-pad focus
  * moves never recompose list/grid items, mutate modifier chains, or push Skia rounded-rect clips.
  */
+@Composable
 internal fun Modifier.tvFocusableSurface(
     focusedState: State<Boolean>,
     cornerRadius: Dp,
@@ -299,6 +303,7 @@ internal fun Modifier.tvFocusableSurface(
     unfocusedBorderWidth: Dp = 0.dp,
     topHighlightColor: Color = Color.Transparent,
     focusedScale: Float = 1f,
+    enabled: Boolean = true,
 ): Modifier {
     val scaled = if (focusedScale != 1f) {
         graphicsLayer {
@@ -340,7 +345,7 @@ internal fun Modifier.tvFocusableSurface(
                 style = Stroke(width = strokePx),
             )
         }
-    }
+    }.desktopHover(cornerRadius, enabled)
 }
 
 @Composable
@@ -370,6 +375,7 @@ internal fun TvFilterChip(
         modifier = modifier
             .heightIn(min = 32.dp)
             .background(bg, MuxGridShapes.Control)
+            .desktopHover(MuxGridRadii.Control)
             .onFocusChanged { if (focused != it.isFocused) focused = it.isFocused }
             .clickable(
                 interactionSource = null,
@@ -472,6 +478,7 @@ internal fun Button(
                 focusBorderColor = if (enabled) MuxGridColors.FocusBorder else Color.Transparent,
                 focusBorderWidth = if (enabled) MuxGridBorders.Focused else 0.dp,
                 focusedScale = if (enabled) 1.02f else 1f,
+                enabled = enabled,
             )
             .onFocusChanged { if (focusedState.value != it.isFocused) focusedState.value = it.isFocused }
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
@@ -641,6 +648,7 @@ internal fun TvModalDialog(
                         else -> false
                     }
                 }
+                .desktopDirectionalFocus()
                 .verticalScroll(rememberScrollState())
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -815,7 +823,11 @@ private fun TvContent(
     var contentFocusRequestNonce by remember { mutableIntStateOf(0) }
     var isGuideSearchOpen by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize().then(
+            if (route == TvRoute.PLAYER) Modifier else Modifier.desktopDirectionalFocus(),
+        ),
+    ) {
         when (route) {
         TvRoute.ONBOARDING -> {
             OnboardingServerScreen(
@@ -1266,8 +1278,10 @@ private fun TvNavigationRail(
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hoverSource = if (platformIsDesktop()) remember { MutableInteractionSource() } else null
+    val hovered = hoverSource?.collectIsHoveredAsState()?.value == true
     val railWidth by animateDpAsState(
-        targetValue = if (expanded) TV_RAIL_EXPANDED_WIDTH else TV_RAIL_COLLAPSED_WIDTH,
+        targetValue = if (expanded || hovered) TV_RAIL_EXPANDED_WIDTH else TV_RAIL_COLLAPSED_WIDTH,
         animationSpec = tween(durationMillis = MuxGridDurations.RailExpand),
         label = "tvRailWidth",
     )
@@ -1291,7 +1305,10 @@ private fun TvNavigationRail(
         MuxGridColors.CardSurfaceAlt
     }
 
-    Row(modifier = modifier.fillMaxHeight()) {
+    Row(
+        modifier = modifier.fillMaxHeight()
+            .then(if (hoverSource != null) Modifier.hoverable(hoverSource) else Modifier),
+    ) {
         Column(
             modifier = Modifier
                 .width(railWidth)
@@ -1379,6 +1396,7 @@ private fun TvRailItem(
         modifier = modifier
             .fillMaxWidth()
             .background(containerColor, MuxGridShapes.Control)
+            .desktopHover(MuxGridRadii.Control)
             .clipToBounds()
             .focusProperties { canFocus = allowFocus }
             .onFocusChanged { if (isFocused != it.isFocused) isFocused = it.isFocused }
@@ -3226,7 +3244,7 @@ private fun Modifier.clampVerticalFocusExit(
 }.focusGroup()
 
 @Composable
-private fun TvIconButton(
+internal fun TvIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 38.dp,
@@ -3241,10 +3259,12 @@ private fun TvIconButton(
         modifier = modifier
             .size(size)
             .background(bg, MuxGridShapes.Sm)
+            .desktopHover(MuxGridRadii.Sm)
             .onFocusChanged { if (focused != it.isFocused) focused = it.isFocused }
             .clickable(
                 interactionSource = null,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,

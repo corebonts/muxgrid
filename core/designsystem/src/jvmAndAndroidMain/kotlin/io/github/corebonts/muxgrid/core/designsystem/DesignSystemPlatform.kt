@@ -1,12 +1,17 @@
 package io.github.corebonts.muxgrid.core.designsystem
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
 
 fun interface MuxStringResolver {
     fun get(id: MuxStringId): String
 }
+
+@Composable
+expect fun Modifier.desktopHover(cornerRadius: Dp, enabled: Boolean = true): Modifier
 
 @Composable
 expect fun rememberMuxStringResolver(): MuxStringResolver
