@@ -34,12 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -479,7 +481,10 @@ internal fun TvPlayerScreen(
         onPointerDoubleClick = { onToggleFullscreen?.invoke() },
         onPlayerKeyEvent = ::handlePlayerKeyEvent,
     ) {
-        LaunchedEffect(hudVisible, trackPanelOpen, infoPanelOpen) {
+        LaunchedEffect(hudVisible, trackPanelOpen, infoPanelOpen, playbackState.error) {
+            // Animated HUD controls and the desktop stage can attach their focus targets next frame.
+            withFrameNanos { }
+            if (playbackState.error != null) return@LaunchedEffect
             if (hudVisible) {
                 if (!trackPanelOpen && !infoPanelOpen) {
                     if (wasTrackPanelOpen) {
@@ -497,7 +502,9 @@ internal fun TvPlayerScreen(
                     seekController.hideOsd()
                     seekUiState = seekController.currentUiState()
                 }
-                runCatching { playerFocusRequester.requestFocus() }
+                if (!trackPanelOpen && !infoPanelOpen) {
+                    runCatching { playerFocusRequester.requestFocus() }
+                }
             }
             wasTrackPanelOpen = trackPanelOpen
             wasInfoPanelOpen = infoPanelOpen
@@ -539,6 +546,7 @@ internal fun TvPlayerScreen(
                 hudVisible = false
                 trackPanelOpen = false
                 infoPanelOpen = false
+                withFrameNanos { }
                 runCatching { okFocusRequester.requestFocus() }
             }
             Box(
@@ -1328,14 +1336,17 @@ private fun TvQuickChannelStrip(
     activeChannelChipFocusRequester: FocusRequester,
     onSelectChannel: (Channel) -> Unit,
 ) {
-    val hasCurrentInStrip = remember(channels, currentChannelId) {
-        channels.any { it.id == currentChannelId }
+    val stripTargetId = remember(channels, currentChannelId) {
+        channels.firstOrNull { it.id == currentChannelId }?.id ?: channels.firstOrNull()?.id
+    }
+    val stripTargetVisible by remember(quickStripState, stripTargetId) {
+        derivedStateOf { quickStripState.layoutInfo.visibleItemsInfo.any { it.key == stripTargetId } }
     }
     LazyRow(
         state = quickStripState,
         modifier = Modifier
             .focusGroup()
-            .focusRestorer(activeChannelChipFocusRequester),
+            .focusRestorer(if (stripTargetVisible) activeChannelChipFocusRequester else FocusRequester.Default),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 2.dp),
     ) {
@@ -1345,7 +1356,7 @@ private fun TvQuickChannelStrip(
             contentType = { "quick_strip_channel" },
         ) { ch ->
             val isCurrent = ch.id == currentChannelId
-            val isStripTarget = isCurrent || (!hasCurrentInStrip && ch.id == channels.firstOrNull()?.id)
+            val isStripTarget = ch.id == stripTargetId
             val chNow = nowNextMap[ch.id]
             val piconModel = remember(ch.id, ch.icon) {
                 ch.icon?.let { PiconModel(ch.id, it) }

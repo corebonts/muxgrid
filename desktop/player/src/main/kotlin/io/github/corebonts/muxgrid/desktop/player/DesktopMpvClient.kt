@@ -2,6 +2,8 @@ package io.github.corebonts.muxgrid.desktop.player
 
 import com.sun.jna.Memory
 import com.sun.jna.Native
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Platform
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
 import com.sun.jna.ptr.DoubleByReference
@@ -19,8 +21,7 @@ internal class DesktopMpvClient(
     configurePreInitOptions: (setOption: (String, String) -> Unit) -> Unit = {},
 ) : MpvNativeClient {
 
-    private val handle: Pointer = api.mpv_create()
-        ?: throw IllegalStateException("mpv_create() returned null")
+    private val handle: Pointer = createPlayer(api)
 
     private val closed = AtomicBoolean(false)
 
@@ -28,6 +29,7 @@ internal class DesktopMpvClient(
     private var eventListener: MpvEventListener? = null
 
     private val eventThread: Thread
+    private val renderer: DesktopMpvSoftwareRenderer?
 
     override val isInitialized: Boolean
         get() = !closed.get()
@@ -46,6 +48,12 @@ internal class DesktopMpvClient(
             api.mpv_terminate_destroy(handle)
             throw IllegalStateException("mpv_initialize() failed ($rc): ${api.mpv_error_string(rc) ?: "unknown"}")
         }
+        renderer = try {
+            if (Platform.isLinux()) DesktopMpvSoftwareRenderer(api, handle) else null
+        } catch (error: Throwable) {
+            api.mpv_terminate_destroy(handle)
+            throw error
+        }
         eventThread = Thread(::runEventLoop, "muxgrid-mpv-events").apply {
             isDaemon = true
             start()
@@ -62,6 +70,8 @@ internal class DesktopMpvClient(
         if (closed.get()) return -1
         return api.mpv_set_property_string(handle, name, value)
     }
+
+    fun renderFrame(width: Int, height: Int) = renderer?.render(width, height)
 
     override fun setPropertyBoolean(name: String, value: Boolean): Int {
         if (closed.get()) return -1
@@ -158,7 +168,11 @@ internal class DesktopMpvClient(
         if (Thread.currentThread() !== eventThread) {
             runCatching { eventThread.join(1_500L) }
         }
-        runCatching { api.mpv_terminate_destroy(handle) }
+        try {
+            renderer?.close()
+        } finally {
+            runCatching { api.mpv_terminate_destroy(handle) }
+        }
     }
 
     private fun runEventLoop() {
@@ -295,4 +309,24 @@ internal class DesktopMpvClient(
             else -> MpvEventId.OTHER
         }
     }
+}
+
+private const val LINUX_LC_NUMERIC = 1
+
+private fun createPlayer(api: LibMpvApi): Pointer {
+    if (Platform.isLinux()) {
+        // libmpv requires the native C numeric locale for the lifetime of the player.
+        // Set it after GUI toolkit startup, which can adopt the user's environment locale.
+        val setLocale = NativeLibrary.getInstance(Platform.C_LIBRARY_NAME).getFunction("setlocale")
+        val numericLocale = setLocale.invokeString(arrayOf(LINUX_LC_NUMERIC, null), false)
+        if (numericLocale != "C") {
+            check(setLocale.invokePointer(arrayOf<Any>(LINUX_LC_NUMERIC, "C")) != null) {
+                "MuxGrid could not set the numeric locale required by MPV."
+            }
+        }
+    }
+    return api.mpv_create() ?: error(
+        "MuxGrid loaded libmpv, but MPV could not create a player. " +
+            "Restart MuxGrid from a terminal and check its output for more details (mpv_create failed).",
+    )
 }

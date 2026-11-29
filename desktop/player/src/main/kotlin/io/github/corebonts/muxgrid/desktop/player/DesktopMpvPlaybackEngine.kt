@@ -98,4 +98,14 @@ class DesktopMpvPlaybackEngine internal constructor(
             desktopAdapter.clearWindowId(instance)
         }
     }
+
+    internal fun attachRenderedVideo() {
+        attachVideoTarget { desktopAdapter.setSoftwareTarget(true) }
+    }
+
+    internal fun detachRenderedVideo() {
+        detachVideoTargetBlocking { desktopAdapter.setSoftwareTarget(false) }
+    }
+
+    internal fun renderFrame(width: Int, height: Int) = desktopAdapter.renderSoftwareFrame(width, height)
 }

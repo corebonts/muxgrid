@@ -91,6 +91,12 @@ class DesktopMpvPlatformAdapterTest {
     }
 
     @Test
+    fun `linux selects the embedded rendering API`() {
+        val options = DesktopMpvPlatformAdapter.preInitOptions(DesktopOsFamily.LINUX).toMap()
+        assertEquals("libmpv", options["vo"])
+    }
+
+    @Test
     fun `linux presets map to auto-safe and auto-copy`(@TempDir dir: File) {
         val adapter = DesktopMpvPlatformAdapter(
             baseCacheDir = File(dir, "cache"),

@@ -1,5 +1,6 @@
 package io.github.corebonts.muxgrid.desktop.player
 
+import com.sun.jna.Callback
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -7,6 +8,7 @@ import com.sun.jna.StringArray
 import com.sun.jna.Structure
 import com.sun.jna.Structure.FieldOrder
 import com.sun.jna.Union
+import com.sun.jna.ptr.PointerByReference
 import java.io.File
 import java.util.Locale
 
@@ -116,6 +118,20 @@ internal interface LibMpvApi : Library {
     fun mpv_free(data: Pointer)
     fun mpv_free_node_contents(node: MpvNode)
     fun mpv_error_string(error: Int): String?
+    fun mpv_render_context_create(out: PointerByReference, ctx: Pointer, params: MpvRenderParam): Int
+    fun mpv_render_context_set_update_callback(ctx: Pointer, callback: MpvRenderUpdate?, data: Pointer?)
+    fun mpv_render_context_render(ctx: Pointer, params: MpvRenderParam): Int
+    fun mpv_render_context_free(ctx: Pointer)
+}
+
+internal fun interface MpvRenderUpdate : Callback {
+    fun invoke(data: Pointer?)
+}
+
+@FieldOrder("type", "data")
+internal class MpvRenderParam : Structure() {
+    @JvmField var type: Int = 0
+    @JvmField var data: Pointer? = null
 }
 
 internal object MpvLibraryLoader {
