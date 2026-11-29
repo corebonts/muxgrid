@@ -103,6 +103,8 @@ internal class DesktopMpvPlatformAdapter(
 
     override val cacheDir: File = File(baseCacheDir, "mpv-cache")
     override val configDir: File = File(baseConfigDir, "mpv")
+    override val forceVideoWindowOnAttach: Boolean = osFamily != DesktopOsFamily.LINUX
+    override val videoOutput: String = if (osFamily == DesktopOsFamily.LINUX) "libmpv" else "gpu"
 
     @Volatile
     private var currentWid: Long = 0L
@@ -110,16 +112,29 @@ internal class DesktopMpvPlatformAdapter(
     @Volatile
     private var widAttachedToMpv: Boolean = false
 
+    private var softwareTargetAttached = false
+
+    @Volatile
+    private var softwareClient: DesktopMpvClient? = null
+
     override fun createClient(): MpvNativeClient = clientFactory { setOpt ->
         preInitOptions(osFamily).forEach { (k, v) -> setOpt(k, v) }
+    }.also {
+        if (osFamily == DesktopOsFamily.LINUX) softwareClient = it as? DesktopMpvClient
     }
+
+    fun setSoftwareTarget(attached: Boolean) {
+        softwareTargetAttached = attached
+    }
+
+    fun renderSoftwareFrame(width: Int, height: Int) = softwareClient?.renderFrame(width, height)
 
     override fun configureInitialOptions(client: MpvNativeClient) {
         if (osFamily == DesktopOsFamily.WINDOWS) {
-            client.setOptionString("vo", "gpu")
+            client.setOptionString("vo", videoOutput)
             client.setOptionString("gpu-api", "d3d11")
         } else {
-            client.setOptionString("vo", "gpu")
+            client.setOptionString("vo", videoOutput)
         }
     }
 
@@ -146,7 +161,7 @@ internal class DesktopMpvPlatformAdapter(
         widAttachedToMpv = false
     }
 
-    override fun hasValidVideoTarget(): Boolean = currentWid != 0L
+    override fun hasValidVideoTarget(): Boolean = currentWid != 0L || softwareTargetAttached
 
     override fun attachVideoOutput(client: MpvNativeClient) {
         val wid = currentWid
@@ -167,6 +182,8 @@ internal class DesktopMpvPlatformAdapter(
     override fun clearVideoTargetOnDestroy() {
         currentWid = 0L
         widAttachedToMpv = false
+        softwareTargetAttached = false
+        softwareClient = null
     }
 
     override fun sampleCpuTimeMs(): Long? = runCatching {
@@ -232,7 +249,10 @@ internal class DesktopMpvPlatformAdapter(
                 "gpu-api" to "d3d11",
                 "d3d11-warp" to "no",
             )
-            DesktopOsFamily.LINUX, DesktopOsFamily.OTHER -> listOf(
+            DesktopOsFamily.LINUX -> listOf(
+                "vo" to "libmpv",
+            )
+            DesktopOsFamily.OTHER -> listOf(
                 "vo" to "gpu",
             )
         }

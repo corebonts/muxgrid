@@ -1297,8 +1297,8 @@ open class BaseMpvPlaybackEngine(
             runCatching { instance.getPropertyString("vid") }.getOrNull() == "no" ||
             runCatching { instance.getPropertyString("vo") }.getOrNull() == "null"
         adapter.attachVideoOutput(instance)
-        instance.setPropertyString("force-window", "yes")
-        instance.setPropertyString("vo", "gpu")
+        instance.setPropertyString("force-window", if (adapter.forceVideoWindowOnAttach) "yes" else "no")
+        instance.setPropertyString("vo", adapter.videoOutput)
         applyAspectModeLocked(instance, currentAspectMode)
         instance.setPropertyString("vid", "auto")
         videoOutputDisabled = false

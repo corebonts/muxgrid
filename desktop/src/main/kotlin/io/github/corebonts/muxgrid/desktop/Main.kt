@@ -60,6 +60,7 @@ import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.KeyboardFocusManager
 import java.awt.Window as AwtWindow
+import java.awt.Color as AwtColor
 import java.beans.PropertyChangeListener
 import java.io.File
 import java.io.PrintWriter
@@ -142,6 +143,9 @@ fun main() {
         ) {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(800, 480)
+                window.background = AwtColor.BLACK
+                window.contentPane.background = AwtColor.BLACK
+                window.layeredPane.background = AwtColor.BLACK
             }
 
             // Persist placement changes in background without blocking the UI thread

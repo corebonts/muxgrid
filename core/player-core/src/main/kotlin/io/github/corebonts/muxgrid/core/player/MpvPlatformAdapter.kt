@@ -32,6 +32,8 @@ data class PlatformMemoryStats(
 interface MpvPlatformAdapter {
     val cacheDir: File
     val configDir: File
+    val forceVideoWindowOnAttach: Boolean get() = true
+    val videoOutput: String get() = "gpu"
 
     fun createClient(): MpvNativeClient
     fun configureInitialOptions(client: MpvNativeClient)
