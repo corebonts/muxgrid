@@ -253,6 +253,7 @@
     <string name="settings_theme_indigo">Indigo</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system_default">System default</string>
+    <string name="settings_fullscreen">Fullscreen</string>
     <string name="settings_radio_ambient_glow">Radio Ambient Glow</string>
     <string name="settings_radio_ambient_glow_desc">Soft animated color backdrop on live radio</string>
     <string name="settings_bg_off_desc">Pauses video when leaving the app or locking the screen (Radio always on)</string>

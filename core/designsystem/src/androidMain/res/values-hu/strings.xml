@@ -246,6 +246,7 @@
     <string name="settings_theme_indigo">Indigo</string>
     <string name="settings_language">Nyelv</string>
     <string name="settings_language_system_default">Rendszer alapértelmezett</string>
+    <string name="settings_fullscreen">Teljes képernyő</string>
     <string name="settings_radio_ambient_glow">Rádió háttérfény</string>
     <string name="settings_radio_ambient_glow_desc">Lágy, animált színes háttér élő rádióhoz</string>
     <string name="settings_bg_off_desc">Szünetelteti a videót kilépéskor vagy képernyőzárkor (a Rádió mindig szól)</string>
