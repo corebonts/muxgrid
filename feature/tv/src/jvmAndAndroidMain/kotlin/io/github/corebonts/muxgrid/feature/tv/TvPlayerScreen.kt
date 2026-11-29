@@ -9,7 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,13 +58,16 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridRes
 import io.github.corebonts.muxgrid.core.designsystem.PlatformBackHandler
+import io.github.corebonts.muxgrid.core.designsystem.desktopHover
 import io.github.corebonts.muxgrid.core.designsystem.localizedDetail
 import io.github.corebonts.muxgrid.core.designsystem.localizedMessage
 import io.github.corebonts.muxgrid.core.designsystem.localizedTitle
@@ -84,6 +91,7 @@ import io.github.corebonts.muxgrid.core.designsystem.MuxGridBorders
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridColors
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridDurations
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridIcons
+import io.github.corebonts.muxgrid.core.designsystem.MuxGridRadii
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridShapes
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridType
 import io.github.corebonts.muxgrid.core.designsystem.PlaybackInfoPanel
@@ -131,7 +139,11 @@ internal fun TvPlayerScreen(
     onPlayRecording: ((DvrEntry, Long) -> Unit)? = null,
     onToggleFullscreen: (() -> Unit)? = null,
 ) {
-    var hudVisible by remember { mutableStateOf(false) }
+    val isDesktop = platformIsDesktop()
+    var hudVisible by remember { mutableStateOf(isDesktop) }
+    val hudHoverSource = if (isDesktop) remember { MutableInteractionSource() } else null
+    val hudHovered = hudHoverSource?.collectIsHoveredAsState()?.value == true
+    val hudHoverModifier = if (hudHoverSource != null) Modifier.hoverable(hudHoverSource) else Modifier
     var hudInteractionNonce by remember { mutableIntStateOf(0) }
     var lastPointerHudRefreshMs by remember { mutableLongStateOf(0L) }
     var trackPanelOpen by remember { mutableStateOf(false) }
@@ -279,8 +291,10 @@ internal fun TvPlayerScreen(
     }
 
     // Keep the HUD on screen while the progress bar is focused, while seeking, or while navigating HUD controls.
-    LaunchedEffect(hudVisible, trackPanelOpen, infoPanelOpen, playbackState.status, playbackState.isSeeking, progressFocused, hudInteractionNonce) {
-        if (hudVisible && !trackPanelOpen && !infoPanelOpen && !progressFocused && !playbackState.isSeeking && playbackState.status == PlaybackStatus.PLAYING) {
+    LaunchedEffect(hudVisible, trackPanelOpen, infoPanelOpen, playbackState.status, playbackState.isSeeking, progressFocused, hudInteractionNonce, hudHovered) {
+        if (hudVisible && !trackPanelOpen && !infoPanelOpen && !progressFocused && !hudHovered &&
+            !playbackState.isSeeking && playbackState.status == PlaybackStatus.PLAYING
+        ) {
             delay(MuxGridDurations.TvHudAutoHideMs)
             hudVisible = false
         }
@@ -335,7 +349,6 @@ internal fun TvPlayerScreen(
 
     PlatformBackHandler(onBack = ::handleBack)
 
-    val isDesktop = platformIsDesktop()
     fun handlePlayerKeyEvent(keyEvent: KeyEvent): Boolean {
         val action = platformKeyAction(keyEvent)
         val isRepeat = platformKeyEventRepeatCount(keyEvent) > 0
@@ -434,7 +447,8 @@ internal fun TvPlayerScreen(
                 handleSeekKeyDown(1, isRepeat = isRepeat)
                 true
             }
-            !hudVisible && !trackPanelOpen && !infoPanelOpen && action == TvKeyAction.DPAD_DOWN -> {
+            !hudVisible && !trackPanelOpen && !infoPanelOpen &&
+                (action == TvKeyAction.DPAD_DOWN || (isDesktop && keyEvent.key == Key.Tab)) -> {
                 hudVisible = true
                 true
             }
@@ -468,6 +482,7 @@ internal fun TvPlayerScreen(
         showVideo = !isAudioStage,
         modifier = Modifier.fillMaxSize().background(Color.Black),
         controlsModifier = Modifier
+            .desktopDirectionalFocus()
             .focusRequester(playerFocusRequester)
             .focusable(enabled = !hudVisible && !trackPanelOpen && !infoPanelOpen && playbackState.error == null),
         onPointerMove = {
@@ -832,10 +847,29 @@ internal fun TvPlayerScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                if (isDesktop && !trackPanelOpen && !infoPanelOpen && playbackState.error == null) {
+                    TvIconButton(
+                        onClick = onExit,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(24.dp)
+                            .then(hudHoverModifier),
+                        containerColor = MuxGridColors.ScrimSurface,
+                        contentColor = Color.White,
+                    ) {
+                        Icon(
+                            imageVector = MuxGridIcons.Close,
+                            contentDescription = muxStringResource(MuxGridRes.string.a11y_stop_playback),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .then(hudHoverModifier)
                         .background(
                             Brush.verticalGradient(
                                 listOf(Color.Transparent, MuxGridColors.ScrimSurface),
@@ -1142,11 +1176,13 @@ private fun TvHudControlsRow(
                 if (canSeekTimeline) {
                     onFocusProgressBar()
                 }
-                true
+                canSeekTimeline || !platformIsDesktop()
             } else {
                 false
             }
-        },
+        }.then(
+            if (platformIsDesktop()) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+        ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1388,6 +1424,7 @@ private fun TvQuickChannelStrip(
                             else -> Modifier.border(MuxGridBorders.Hairline, MuxGridColors.CardBorder, MuxGridShapes.Control)
                         },
                     )
+                    .desktopHover(MuxGridRadii.Control)
                     .onFocusChanged { state ->
                         val focused = state.isFocused
                         if (isFocused != focused) isFocused = focused
@@ -1589,6 +1626,7 @@ private fun TvSeekProgressBar(
         modifier = modifier
             .fillMaxWidth()
             .height(26.dp)
+            .desktopHover(MuxGridRadii.Control, enabled = onPointerSeekFraction != null)
             .then(
                 if (onPointerSeekFraction != null) {
                     Modifier.pointerInput(onPointerSeekFraction) {
@@ -1633,7 +1671,7 @@ private fun TvSeekProgressBar(
                         onDown()
                         true
                     }
-                    TvKeyAction.DPAD_UP -> true
+                    TvKeyAction.DPAD_UP -> !platformIsDesktop()
                     TvKeyAction.CONFIRM -> {
                         onConfirm()
                         true

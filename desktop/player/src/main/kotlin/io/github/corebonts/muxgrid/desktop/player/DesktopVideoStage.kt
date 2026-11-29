@@ -74,6 +74,7 @@ fun DesktopVideoStage(
     val currentOnDoubleClick by rememberUpdatedState(onPointerDoubleClick)
     val controlsInput = Modifier
         .fillMaxSize()
+        .onPointerEvent(PointerEventType.Enter) { onPointerMove() }
         .onPointerEvent(PointerEventType.Move) { onPointerMove() }
         .pointerInput(Unit) {
             detectTapGestures(
