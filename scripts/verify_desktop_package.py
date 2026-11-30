@@ -40,7 +40,7 @@ def verify(artifact, media, work, windows):
     env = dict(os.environ)
     for variable in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "LD_LIBRARY_PATH", "LD_PRELOAD"):
         env.pop(variable, None)
-    env["PATH"] = str(Path(env["SystemRoot"]) / "System32") if windows else os.defpath
+    env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") if windows else os.defpath
     if not windows:
         for library in sorted(resources.glob("*.so.*")):
             dependencies = subprocess.check_output(["ldd", "-r", library], env=env, stderr=subprocess.STDOUT, text=True)
