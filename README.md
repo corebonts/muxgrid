@@ -77,7 +77,7 @@ Prebuilt signed APKs are published on **[GitHub Releases](https://github.com/cor
 Each release includes a `SHA256SUMS.txt` file for verifying downloads.
 
 Desktop previews use a **Linux x86-64 AppImage** or a **Windows x64 portable ZIP**.
-Both include Java and use a separately installed libmpv. See the
+Both include Java, libmpv, and FFmpeg. See the
 [desktop guide](./docs/DESKTOP.md) for downloads, setup, controls, and licenses.
 
 ## Build & Install from Source
@@ -184,4 +184,4 @@ Architected, researched, designed, and implemented with the assistance of **Goog
 
 - **Source Code ([LICENSE](./LICENSE)):** The original Kotlin source code, documentation, and assets in this repository are licensed under the **[Apache License, Version 2.0](./LICENSE)**.
 - **Android APKs:** The APKs link and bundle prebuilt `libmpv` and `FFmpeg` native binaries via `io.github.abdallahmehiz:mpv-android-lib:0.2.1` (built with `--enable-gpl --enable-version3`), so distributed APKs are governed by the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. Upstream source and build scripts for the bundled native libraries are available at [`abdallahmehiz/mpv-android`](https://github.com/abdallahmehiz/mpv-android), [`mpv-player/mpv`](https://github.com/mpv-player/mpv), and [`FFmpeg/FFmpeg`](https://github.com/FFmpeg/FFmpeg). The playback engine is isolated behind the `PlaybackEngine` interface in `:core:player` so the rest of the codebase remains modular and reusable under Apache-2.0.
-- **Desktop previews:** See the [desktop package notices](./desktop/packaging/THIRD-PARTY.md) for the included OpenJDK and AppImage runtimes and the separately installed playback library.
+- **Desktop previews:** See the [desktop package notices](./desktop/packaging/THIRD-PARTY.md) for the bundled OpenJDK, AppImage runtime, libmpv, and FFmpeg licenses and source.

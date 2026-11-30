@@ -52,6 +52,7 @@ import io.github.corebonts.muxgrid.core.designsystem.MuxGridColors
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridShapes
 import io.github.corebonts.muxgrid.core.designsystem.MuxGridTheme
 import io.github.corebonts.muxgrid.core.player.PlaybackEngine
+import io.github.corebonts.muxgrid.desktop.player.DesktopPlaybackSmoke
 import io.github.corebonts.muxgrid.desktop.player.DesktopVideoStage
 import io.github.corebonts.muxgrid.feature.tv.DesktopPlayerStageRenderer
 import io.github.corebonts.muxgrid.feature.tv.LocalDesktopPlayerStageRenderer
@@ -71,7 +72,18 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import kotlin.math.roundToInt
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--verify-playback") {
+        require(args.size == 3) { "Expected a media URL and a result file." }
+        val result = File(args[2])
+        runCatching { DesktopPlaybackSmoke.verify(args[1]) }
+            .onSuccess { result.writeText(it + "\n") }
+            .onFailure {
+                result.writeText(it.stackTraceToString())
+                throw it
+            }
+        return
+    }
     val container = DesktopAppContainer()
     installCrashRecorder(container.configDir)
 

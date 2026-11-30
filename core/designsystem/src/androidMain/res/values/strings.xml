@@ -285,7 +285,7 @@
     <string name="settings_licenses_title">Licenses &amp; Notices</string>
     <string name="settings_licenses_subtitle">Open-source attributions · GPL-3.0-or-later</string>
     <string name="settings_desktop_licenses_subtitle">Open-source attributions</string>
-    <string name="settings_desktop_licenses_distribution_note">MuxGrid is Apache-2.0. Desktop packages include the Java runtime and use a separately installed libmpv. See the package notices for runtime licenses and source.</string>
+    <string name="settings_desktop_licenses_distribution_note">MuxGrid is Apache-2.0. Desktop packages include Java, libmpv, and FFmpeg. The bundled libmpv and FFmpeg libraries are LGPL-2.1-or-later. See the package notices for runtime licenses and source.</string>
     <string name="settings_licenses_distribution_note">MuxGrid source is Apache-2.0. APKs that bundle prebuilt libmpv/FFmpeg binaries (via mpv-android-lib) are distributed under GPL-3.0-or-later.</string>
     <string name="settings_licenses_tv_scroll_hint">Press BACK or ▼ to leave the text.</string>
     <string name="settings_debug_info_title">Debug Info</string>

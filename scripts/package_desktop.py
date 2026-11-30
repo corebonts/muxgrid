@@ -65,12 +65,20 @@ def install_notices(directory):
     (directory / "SOURCE.txt").write_text("\n".join(source_links) + "\n", encoding="utf-8")
 
 
+def install_playback(bundle, resources, notices, library_name):
+    if not (bundle / "lib" / library_name).is_file():
+        raise ValueError(f"Missing bundled playback library: {bundle / 'lib' / library_name}")
+    shutil.copytree(bundle / "lib", resources / "mpv")
+    shutil.copytree(bundle / "licenses", notices / "playback")
+
+
 def package_linux(args, staging, artifact):
     app_dir = staging / "MuxGrid.AppDir"
     payload = app_dir / "usr"
     shutil.copytree(APP_IMAGE, payload, symlinks=True)
     notices = payload / "share" / "licenses" / "muxgrid"
     install_notices(notices)
+    install_playback(args.playback, payload / "lib/app/resources", notices, "libmpv.so.2")
     shutil.copytree(PACKAGING / "appimage-licenses", notices / "appimage-runtime")
 
     shutil.copyfile(PACKAGING / "AppRun", app_dir / "AppRun").chmod(0o755)
@@ -89,7 +97,7 @@ def package_linux(args, staging, artifact):
     artifact.chmod(0o755)
 
 
-def package_windows(staging, artifact):
+def package_windows(args, staging, artifact):
     payload = staging / "MuxGrid"
     # jpackage can copy Visual C++ runtime DLLs from the JDK. Use the system redistributable.
     redistributable = re.compile(
@@ -100,7 +108,7 @@ def package_windows(staging, artifact):
         name for name in names if redistributable.fullmatch(name)
     ])
     install_notices(payload / "licenses")
-    (payload / "app" / "resources").mkdir(exist_ok=True)
+    install_playback(args.playback, payload / "app/resources", payload / "licenses", "libmpv-2.dll")
     shutil.copyfile(PACKAGING / "WINDOWS-README.txt", payload / "README.txt")
     shutil.make_archive(str(artifact.with_suffix("")), "zip", root_dir=staging, base_dir="MuxGrid")
 
@@ -108,6 +116,7 @@ def package_windows(staging, artifact):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Artifact version or revision, for example v0.9.0-preview")
+    parser.add_argument("--playback", type=Path, required=True, help="Platform output from build_desktop_playback.py")
     parser.add_argument("--appimagetool", type=Path, help="Use a local copy of the pinned appimagetool")
     parser.add_argument("--appimage-runtime", type=Path, help="Use a local copy of the pinned AppImage runtime")
     args = parser.parse_args()
@@ -131,7 +140,12 @@ def main():
     if "JAVA_HOME" not in os.environ:
         parser.error("set JAVA_HOME to the JDK used to build the application image")
 
-    suffix = "linux-x86_64.AppImage" if host == "Linux" else "windows-x86_64.zip"
+    target = "linux-x86_64" if host == "Linux" else "windows-x86_64"
+    suffix = f"{target}.{'AppImage' if host == 'Linux' else 'zip'}"
+    source_archive = args.playback / "playback-source.tar.xz"
+    if not source_archive.is_file():
+        parser.error(f"matching playback source archive is missing: {source_archive}")
+    source_name = f"muxgrid-{args.version}-{target}-playback-source.tar.xz"
     DIST.mkdir(parents=True, exist_ok=True)
     output_name = f"muxgrid-{args.version}-{suffix}"
     with tempfile.TemporaryDirectory(dir=DIST) as temporary_dir:
@@ -140,7 +154,9 @@ def main():
         if host == "Linux":
             package_linux(args, staging, artifact)
         else:
-            package_windows(staging, artifact)
+            package_windows(args, staging, artifact)
+        shutil.copyfile(source_archive, staging / source_name)
+        (staging / source_name).replace(DIST / source_name)
         artifact.replace(DIST / output_name)
     print(DIST / output_name)
 

@@ -27,7 +27,9 @@ and rebuild instructions.
 Windows uses the Microsoft Visual C++ v14 Redistributable installed on the
 system. [Microsoft download and terms](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
 
-Desktop playback uses an independently installed libmpv shared library.
-The library and its FFmpeg dependencies carry the terms of the build
-provided by your Linux distribution or Windows libmpv supplier.
-[mpv installation](https://mpv.io/installation/)
+Desktop playback bundles libmpv 0.42.0 and FFmpeg 8.1.3 as separate shared
+libraries under LGPL-2.1-or-later. See `playback/SOURCE.md` and the component
+notices in `playback/`. The matching build recipe and source archives are
+published alongside the binary release.
+[mpv copyright](https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright) ·
+[FFmpeg licensing](https://ffmpeg.org/legal.html)

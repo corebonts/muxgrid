@@ -132,6 +132,8 @@ jobs:
           if [[ "$INCLUDE_DESKTOP" == "true" ]]; then
             test -f "release-assets/muxgrid-${RELEASE_TAG}-linux-x86_64.AppImage"
             test -f "release-assets/muxgrid-${RELEASE_TAG}-windows-x86_64.zip"
+            test -f "release-assets/muxgrid-${RELEASE_TAG}-linux-x86_64-playback-source.tar.xz"
+            test -f "release-assets/muxgrid-${RELEASE_TAG}-windows-x86_64-playback-source.tar.xz"
           fi
 
           cp "$ARM64_SRC" "release-assets/muxgrid-${RELEASE_TAG}-arm64-v8a.apk"
@@ -189,7 +191,10 @@ jobs:
           | \`muxgrid-${RELEASE_TAG}-linux-x86_64.AppImage\` | Linux x86-64 |
           | \`muxgrid-${RELEASE_TAG}-windows-x86_64.zip\` | Windows x64 |
 
-          Both packages include Java. Install libmpv separately for playback.
+          Both packages include Java, libmpv, and FFmpeg. The desktop libmpv and FFmpeg libraries are licensed under LGPL-2.1-or-later.
+          Download the matching playback source for
+          [Linux x86-64](https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/muxgrid-${RELEASE_TAG}-linux-x86_64-playback-source.tar.xz)
+          or [Windows x64](https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/muxgrid-${RELEASE_TAG}-windows-x86_64-playback-source.tar.xz).
           See the [desktop guide](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/docs/DESKTOP.md)
           for setup and licensing details.
           EOF

@@ -1,0 +1,165 @@
+{
+  "ffmpeg": {
+    "url": "https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
+    "sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
+    "archive": "ffmpeg-8.1.3.tar.xz",
+    "licenses": [
+      "COPYING.LGPLv2.1",
+      "LICENSE.md"
+    ]
+  },
+  "mpv": {
+    "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/v0.42.0",
+    "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd",
+    "archive": "mpv-0.42.0.tar.gz",
+    "licenses": [
+      "Copyright",
+      "LICENSE.LGPL",
+      "LICENSE.GPL"
+    ]
+  },
+  "freetype": {
+    "url": "https://codeload.github.com/freetype/freetype/tar.gz/VER-2-14-1",
+    "sha256": "44bd69d1f0750603410cfd4f26f1c5523c5a3a087a2dfa8639b757dc7c6677be",
+    "archive": "freetype-2.14.1.tar.gz",
+    "licenses": [
+      "LICENSE.TXT",
+      "docs/FTL.TXT"
+    ]
+  },
+  "fribidi": {
+    "url": "https://codeload.github.com/fribidi/fribidi/tar.gz/v1.0.16",
+    "sha256": "5a1d187a33daa58fcee2ad77f0eb9d136dd6fa4096239199ba31e850d397e8a8",
+    "archive": "fribidi-1.0.16.tar.gz",
+    "licenses": [
+      "COPYING",
+      "AUTHORS"
+    ]
+  },
+  "harfbuzz": {
+    "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/12.3.2",
+    "sha256": "3ca6621821e19266710ec1a0cb6146fdc832a75828f7c55fea5502c2a810c3c8",
+    "archive": "harfbuzz-12.3.2.tar.gz",
+    "licenses": [
+      "COPYING"
+    ]
+  },
+  "libass": {
+    "url": "https://codeload.github.com/libass/libass/tar.gz/0.17.4",
+    "sha256": "c287d180d93dc9c9021872574b618ac49027e84cc90e1289318b1ee68bb42251",
+    "archive": "libass-0.17.4.tar.gz",
+    "licenses": [
+      "COPYING"
+    ]
+  },
+  "libplacebo": {
+    "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/v7.387.0",
+    "sha256": "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5",
+    "archive": "libplacebo-7.387.0.tar.gz",
+    "licenses": [
+      "LICENSE"
+    ]
+  },
+  "fontconfig": {
+    "url": "https://codeload.github.com/fontconfig/fontconfig/tar.gz/2.17.1",
+    "sha256": "82e73b26adad651b236e5f5d4b3074daf8ff0910188808496326bd3449e5261d",
+    "archive": "fontconfig-2.17.1.tar.gz",
+    "licenses": [
+      "COPYING"
+    ],
+    "platform": "linux-x86_64"
+  },
+  "expat": {
+    "url": "https://codeload.github.com/libexpat/libexpat/tar.gz/R_2_7_4",
+    "sha256": "5b356795b889d3e5b379433ece069b8781bf0727f6959ad3bbc9da0c22164f59",
+    "archive": "expat-2.7.4.tar.gz",
+    "licenses": [
+      "expat/COPYING"
+    ],
+    "platform": "linux-x86_64"
+  },
+  "alsa-lib": {
+    "url": "https://www.alsa-project.org/files/pub/lib/alsa-lib-1.2.14.tar.bz2",
+    "sha256": "be9c88a0b3604367dd74167a2b754a35e142f670292ae47a2fdef27a2ee97a32",
+    "archive": "alsa-lib-1.2.14.tar.bz2",
+    "licenses": [
+      "COPYING"
+    ],
+    "platform": "linux-x86_64"
+  },
+  "shaderc": {
+    "url": "https://codeload.github.com/google/shaderc/tar.gz/v2025.4",
+    "sha256": "8a89fb6612ace8954470aae004623374a8fc8b7a34a4277bee5527173b064faf",
+    "archive": "shaderc-2025.4.tar.gz",
+    "licenses": [
+      "LICENSE"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "spirv-cross": {
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/vulkan-sdk-1.4.328.1",
+    "sha256": "5b1149927e40a67396b440711543a3b1f9d004c844ca7293582a72c01cb69756",
+    "archive": "spirv-cross-1.4.328.1.tar.gz",
+    "licenses": [
+      "LICENSE"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "glslang": {
+    "url": "https://codeload.github.com/KhronosGroup/glslang/tar.gz/d213562e35573012b6348b2d584457c3704ac09b",
+    "sha256": "9537e5896d10bc493775675153687e078d83aead3a5a3b90e9ac28af2bc966fc",
+    "archive": "glslang.tar.gz",
+    "licenses": [
+      "LICENSE.txt"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "SPIRV-Headers": {
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/01e0577914a75a2569c846778c2f93aa8e6feddd",
+    "sha256": "494bd30dc13ba798af70edd989f8df82c90757c8ce9433598480f5e00e04c454",
+    "archive": "SPIRV-Headers.tar.gz",
+    "licenses": [
+      "LICENSE"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "SPIRV-Tools": {
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/19042c8921f35f7bec56b9e5c96c5f5691588ca8",
+    "sha256": "7ab19030df38a50cc93be26ebd3913c3e7ef3a118e1ded65a829e63b0c7ccf12",
+    "archive": "SPIRV-Tools.tar.gz",
+    "licenses": [
+      "LICENSE"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "llvm-mingw": {
+    "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20260616/llvm-mingw-20260616-ucrt-ubuntu-22.04-x86_64.tar.xz",
+    "sha256": "534b92e067b22a6b4441f48ae9240a3341b17825d04d577eab0cf85c44b4deda",
+    "archive": "llvm-mingw.tar.xz",
+    "licenses": [
+      "LICENSE.TXT"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "mingw-w64": {
+    "url": "https://codeload.github.com/mingw-w64/mingw-w64/tar.gz/c28e9555bb8800c53449f42a465ad9a5676fce88",
+    "sha256": "f07cfc452676fe1061c4b6c062335903dbe0d5d18cda6ab8ee6d94637d32a87a",
+    "archive": "mingw-w64.tar.gz",
+    "licenses": [
+      "COPYING",
+      "COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt",
+      "mingw-w64-libraries/winpthreads/COPYING"
+    ],
+    "platform": "windows-x86_64"
+  },
+  "vulkan-headers": {
+    "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/refs/tags/v1.4.328",
+    "sha256": "3ad56d387179b47dd632432ccf989bbb69773e1d732692b7bbad9c4d36aa1304",
+    "archive": "vulkan-headers-1.4.328.tar.gz",
+    "licenses": [
+      "LICENSE.md",
+      "LICENSES/Apache-2.0.txt",
+      "LICENSES/MIT.txt"
+    ]
+  }
+}

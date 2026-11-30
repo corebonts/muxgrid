@@ -2,4 +2,13 @@
 set -eu
 
 app_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# ALSA plugins belong to the host audio stack and use distribution-specific paths.
+if [ -z "${ALSA_PLUGIN_DIR:-}" ]; then
+    for plugin_dir in /usr/lib/x86_64-linux-gnu/alsa-lib /usr/lib64/alsa-lib /usr/lib/alsa-lib; do
+        if [ -d "$plugin_dir" ]; then
+            export ALSA_PLUGIN_DIR="$plugin_dir"
+            break
+        fi
+    done
+fi
 exec "$app_dir/usr/bin/MuxGrid" "$@"

@@ -58,8 +58,8 @@ android {
         applicationId = "io.github.corebonts.muxgrid"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 11
+        versionName = "0.10.1"
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
     }
 

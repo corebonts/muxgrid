@@ -14,7 +14,49 @@ permissions:
   contents: read
 
 jobs:
+  playback:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-x86_64, windows-x86_64]
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ffmpeg g++ gperf make nasm ninja-build patchelf pkg-config
+          python -m pip install meson==1.9.2 Jinja2==3.1.6 Mako==1.4.3
+
+      - name: Build playback libraries and matching source
+        run: python scripts/build_desktop_playback.py "${{ matrix.platform }}" --output playback
+
+      - name: Generate an HTTP playback fixture
+        run: |
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=160x90:rate=25' \
+            -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 3 \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -f mpegts playback/fixture.ts
+
+      - name: Transfer playback libraries and fixture
+        uses: actions/upload-artifact@v7
+        with:
+          name: playback-${{ matrix.platform }}
+          path: playback/
+          if-no-files-found: error
+          compression-level: 0
+
   package:
+    needs: playback
     strategy:
       fail-fast: false
       matrix:
@@ -57,45 +99,26 @@ jobs:
         if: runner.os == 'Windows'
         run: .\gradlew.bat :core:player-core:test :core:data:jvmTest :core:designsystem:jvmTest :feature:tv:jvmTest :desktop:player:test :desktop:test :desktop:createDistributable
 
-      - name: Package the desktop app
-        shell: bash
-        run: python scripts/package_desktop.py "${RELEASE_TAG:-${GITHUB_SHA:0:7}}"
+      - name: Download bundled playback
+        uses: actions/download-artifact@v8
+        with:
+          name: playback-${{ matrix.platform }}
+          path: playback
 
-      - name: Verify AppImage structure
-        if: runner.os == 'Linux'
+      - name: Package and verify the desktop app
         shell: bash
         run: |
-          appimage="$PWD/desktop/build/dist/muxgrid-${RELEASE_TAG:-${GITHUB_SHA:0:7}}-linux-x86_64.AppImage"
-          cd "$RUNNER_TEMP"
-          "$appimage" --appimage-extract > /dev/null
-          test -x squashfs-root/AppRun
-          test -x squashfs-root/usr/bin/MuxGrid
-          test -f squashfs-root/usr/lib/runtime/legal/java.base/LICENSE
-          test -f squashfs-root/usr/share/licenses/muxgrid/SOURCE.txt
-          test -f squashfs-root/usr/share/licenses/muxgrid/appimage-runtime/libfuse-LGPL-2.1.txt
-
-      - name: Verify Windows ZIP structure
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $archive = Get-ChildItem desktop/build/dist/*.zip -File
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $env:RUNNER_TEMP
-          $required = @(
-            "MuxGrid/MuxGrid.exe",
-            "MuxGrid/README.txt",
-            "MuxGrid/runtime/legal/java.base/LICENSE",
-            "MuxGrid/licenses/SOURCE.txt"
-          )
-          foreach ($file in $required) {
-            if (!(Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP $file) -PathType Leaf)) {
-              throw "The Windows ZIP is missing $file"
-            }
-          }
+          version="${RELEASE_TAG:-${GITHUB_SHA:0:7}}"
+          python scripts/package_desktop.py "$version" --playback "playback/${{ matrix.platform }}"
+          python scripts/verify_desktop_package.py \
+            "desktop/build/dist/muxgrid-$version-${{ matrix.platform }}.${{ matrix.extension }}" playback/fixture.ts
 
       - name: Upload desktop package
         uses: actions/upload-artifact@v7
         with:
           name: muxgrid-desktop-${{ matrix.platform }}
-          path: desktop/build/dist/*.${{ matrix.extension }}
+          path: |
+            desktop/build/dist/*.${{ matrix.extension }}
+            desktop/build/dist/*-playback-source.tar.xz
           if-no-files-found: error
           compression-level: 0

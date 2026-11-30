@@ -157,10 +157,9 @@ internal object MpvLibraryLoader {
                 }
             }
             val help = if (isWindows) {
-                "libmpv-2.dll was not found. Place libmpv-2.dll alongside MuxGrid or in PATH " +
-                    "(checked app resources and working directory)."
+                "MuxGrid could not load libmpv-2.dll or one of its dependencies."
             } else {
-                "libmpv shared library (libmpv.so.2 / mpv) was not found on this system."
+                "MuxGrid could not load libmpv.so.2 or one of its dependencies."
             }
             throw IllegalStateException("$help Details: ${errors.joinToString(" | ")}")
         }
@@ -171,6 +170,11 @@ internal object MpvLibraryLoader {
         val resDir = System.getProperty("compose.application.resources.dir")
             ?.takeIf { it.isNotBlank() }
             ?.let(::File)
+        val bundledDir = resDir?.let { File(it, "mpv") }
+        if (bundledDir?.isDirectory == true) {
+            val libraryName = if (isWindows) "libmpv-2.dll" else "libmpv.so.2"
+            return listOf(File(bundledDir, libraryName).absolutePath)
+        }
         val appDir = System.getProperty("user.dir")
             ?.takeIf { it.isNotBlank() }
             ?.let(::File)

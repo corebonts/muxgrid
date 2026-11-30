@@ -2,6 +2,11 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
+## [0.10.1] — 2026-11-30 — All in one
+
+- Bundled libmpv 0.42.0, FFmpeg 8.1.3, and their playback dependencies in the Linux x86-64 AppImage and Windows x64 portable ZIP.
+- Added third-party license notices, corresponding playback source archives, and package checks that decode H.264 video and AAC audio over HTTP.
+
 ## [0.10.0] — 2026-11-29 — Crossing platform borders
 
 ### Experimental Desktop Client (Linux & Windows)

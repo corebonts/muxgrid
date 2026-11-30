@@ -6,7 +6,8 @@ Compiled APKs that bundle prebuilt libmpv and FFmpeg native binaries
 (via mpv-android-lib) are subject to the GNU General Public License v3.0
 or later (GPL-3.0-or-later): https://www.gnu.org/licenses/gpl-3.0.txt
 
-The Linux AppImage and Windows ZIP use an independently installed libmpv.
+The Linux AppImage and Windows ZIP include LGPL-2.1-or-later builds of
+libmpv and FFmpeg as replaceable shared libraries.
 See desktop/packaging/THIRD-PARTY.md for their runtime licenses and sources.
 
 =========================================================================
