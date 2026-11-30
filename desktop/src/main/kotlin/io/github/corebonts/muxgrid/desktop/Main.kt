@@ -39,6 +39,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.sun.jna.Platform
 import io.github.corebonts.muxgrid.core.data.DesktopWindowPlacement
 import io.github.corebonts.muxgrid.core.designsystem.DesktopBackStack
 import io.github.corebonts.muxgrid.core.designsystem.LocalDesktopBackStack
@@ -92,9 +93,14 @@ fun main(args: Array<String>) {
     }
 
     application {
+        val isWindows = remember { Platform.isWindows() }
+        val windowsFullscreen = remember { WindowsFullscreenController() }
+        var isWindowsFullscreen by remember {
+            mutableStateOf(isWindows && initialPlacement.isFullscreen)
+        }
         val windowState = rememberWindowState(
             placement = when {
-                initialPlacement.isFullscreen -> WindowPlacement.Fullscreen
+                !isWindows && initialPlacement.isFullscreen -> WindowPlacement.Fullscreen
                 initialPlacement.isMaximized -> WindowPlacement.Maximized
                 else -> WindowPlacement.Floating
             },
@@ -106,6 +112,11 @@ fun main(args: Array<String>) {
             width = initialPlacement.width.coerceAtLeast(640).dp,
             height = initialPlacement.height.coerceAtLeast(360).dp,
         )
+        val isFullscreen = if (isWindows) {
+            isWindowsFullscreen
+        } else {
+            windowState.placement == WindowPlacement.Fullscreen
+        }
 
         val backStack = remember { DesktopBackStack() }
         val appIcon = remember {
@@ -120,10 +131,26 @@ fun main(args: Array<String>) {
                 if (initialPlacement.isMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
             )
         }
+        var lastFloatingX by remember { mutableStateOf(initialPlacement.x) }
+        var lastFloatingY by remember { mutableStateOf(initialPlacement.y) }
         var lastFloatingWidth by remember { mutableStateOf(initialPlacement.width) }
         var lastFloatingHeight by remember { mutableStateOf(initialPlacement.height) }
 
         fun toggleFullscreen() {
+            if (isWindows) {
+                val window = composeWindow ?: return
+                if (isWindowsFullscreen) {
+                    windowsFullscreen.exit(window)
+                    isWindowsFullscreen = false
+                    windowState.placement = placementBeforeFullscreen
+                } else {
+                    placementBeforeFullscreen = windowState.placement
+                    if (windowsFullscreen.enter(window)) {
+                        isWindowsFullscreen = true
+                    }
+                }
+                return
+            }
             if (windowState.placement == WindowPlacement.Fullscreen) {
                 // Compose's Maximized placement does not clear native fullscreen.
                 if (placementBeforeFullscreen == WindowPlacement.Maximized) {
@@ -147,16 +174,16 @@ fun main(args: Array<String>) {
         fun currentPlacement(): DesktopWindowPlacement {
             val pos = windowState.position as? WindowPosition.Absolute
             val placement = windowState.placement
-            val isFloating = placement == WindowPlacement.Floating
-            val isFullscreen = placement == WindowPlacement.Fullscreen
+            val fullscreen = isFullscreen
+            val isFloating = !fullscreen && placement == WindowPlacement.Floating
             return DesktopWindowPlacement(
-                x = pos?.x?.value?.roundToInt(),
-                y = pos?.y?.value?.roundToInt(),
+                x = if (isFloating) pos?.x?.value?.roundToInt() else lastFloatingX,
+                y = if (isFloating) pos?.y?.value?.roundToInt() else lastFloatingY,
                 width = if (isFloating) windowState.size.width.value.roundToInt() else lastFloatingWidth,
                 height = if (isFloating) windowState.size.height.value.roundToInt() else lastFloatingHeight,
-                isMaximized = placement == WindowPlacement.Maximized ||
-                    (isFullscreen && placementBeforeFullscreen == WindowPlacement.Maximized),
-                isFullscreen = isFullscreen,
+                isMaximized = (!fullscreen && placement == WindowPlacement.Maximized) ||
+                    (fullscreen && placementBeforeFullscreen == WindowPlacement.Maximized),
+                isFullscreen = fullscreen,
             )
         }
 
@@ -196,11 +223,25 @@ fun main(args: Array<String>) {
                 window.background = AwtColor.BLACK
                 window.contentPane.background = AwtColor.BLACK
                 window.layeredPane.background = AwtColor.BLACK
+                if (isWindows && isWindowsFullscreen && !windowsFullscreen.isActive) {
+                    EventQueue.invokeLater {
+                        if (isWindowsFullscreen && !windowsFullscreen.isActive) {
+                            if (!windowsFullscreen.enter(window)) {
+                                isWindowsFullscreen = false
+                            }
+                        }
+                    }
+                }
             }
 
             // Persist placement changes in background without blocking the UI thread
-            LaunchedEffect(windowState.size, windowState.position, windowState.placement) {
-                if (windowState.placement == WindowPlacement.Floating) {
+            LaunchedEffect(windowState.size, windowState.position, windowState.placement, isFullscreen) {
+                if (!isFullscreen && windowState.placement == WindowPlacement.Floating) {
+                    val pos = windowState.position as? WindowPosition.Absolute
+                    if (pos != null) {
+                        lastFloatingX = pos.x.value.roundToInt()
+                        lastFloatingY = pos.y.value.roundToInt()
+                    }
                     lastFloatingWidth = windowState.size.width.value.roundToInt()
                     lastFloatingHeight = windowState.size.height.value.roundToInt()
                 }
@@ -270,7 +311,7 @@ fun main(args: Array<String>) {
                             repository = container.repository,
                             playbackEngine = container.playbackEngine,
                             appInfo = DesktopBuildInfo.asAppBuildInfo(),
-                            isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
+                            isFullscreen = isFullscreen,
                             onToggleFullscreen = ::toggleFullscreen,
                             onExitApplication = ::persistAndExit,
                         )

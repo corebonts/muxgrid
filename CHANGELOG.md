@@ -2,6 +2,10 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
+## [0.10.2] — 2026-11-30 — Windows without a window
+
+- Fixed Windows desktop fullscreen leaving the native window title bar and frame visible by switching to true Win32 borderless fullscreen (`WindowsFullscreenController`) across both the Settings toggle and keyboard/player shortcuts (`F11`, `Alt+Enter`, double-click), while preserving floating/maximized bounds across toggles and restarts.
+
 ## [0.10.1] — 2026-11-30 — All in one
 
 - Bundled libmpv 0.42.0, FFmpeg 8.1.3, and their playback dependencies in the Linux x86-64 AppImage and Windows x64 portable ZIP.
