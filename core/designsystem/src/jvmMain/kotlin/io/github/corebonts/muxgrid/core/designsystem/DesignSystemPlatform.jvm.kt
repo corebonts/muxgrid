@@ -113,6 +113,8 @@ internal object DesktopStringResources {
     private data class Bundle(
         val strings: Array<String?>,
         val pluralsOne: Array<String?>,
+        val pluralsFew: Array<String?>,
+        val pluralsMany: Array<String?>,
         val pluralsOther: Array<String?>,
     )
 
@@ -142,11 +144,15 @@ internal object DesktopStringResources {
         val tag = resolveTag(localeTag)
         val bundle = bundleForTag(tag)
         val idx = id.index
-        val template = if (count == 1) {
-            bundle.pluralsOne.getOrNull(idx) ?: defaultBundle.pluralsOne.getOrNull(idx)
-        } else {
-            bundle.pluralsOther.getOrNull(idx) ?: defaultBundle.pluralsOther.getOrNull(idx)
-        } ?: ""
+        val quantity = kotlin.math.abs(count.toLong())
+        val localized = when {
+            quantity == 1L || (tag == "fr" && quantity == 0L) -> bundle.pluralsOne
+            tag == "pl" && quantity % 10 in 2L..4L && quantity % 100 !in 12L..14L -> bundle.pluralsFew
+            tag == "pl" -> bundle.pluralsMany
+            else -> bundle.pluralsOther
+        }
+        val fallback = if (quantity == 1L) defaultBundle.pluralsOne else defaultBundle.pluralsOther
+        val template = localized.getOrNull(idx) ?: bundle.pluralsOther.getOrNull(idx) ?: fallback.getOrNull(idx) ?: ""
         if (formatArgs.isEmpty()) return template
         val locale = effectiveLocale(localeTag)
         return runCatching { String.format(locale, template, *formatArgs) }.getOrDefault(template)
@@ -175,10 +181,12 @@ internal object DesktopStringResources {
         val plSize = MuxGridStringIndex.pluralKeys.size
         val strings = arrayOfNulls<String>(strSize)
         val pluralsOne = arrayOfNulls<String>(plSize)
+        val pluralsFew = arrayOfNulls<String>(plSize)
+        val pluralsMany = arrayOfNulls<String>(plSize)
         val pluralsOther = arrayOfNulls<String>(plSize)
 
         val stream = DesktopStringResources::class.java.classLoader?.getResourceAsStream(resourcePath)
-            ?: return Bundle(strings, pluralsOne, pluralsOther)
+            ?: return Bundle(strings, pluralsOne, pluralsFew, pluralsMany, pluralsOther)
 
         val stringIndexByName = HashMap<String, Int>(strSize * 2)
         MuxGridStringIndex.stringKeys.forEachIndexed { idx, name -> stringIndexByName[name] = idx }
@@ -204,6 +212,8 @@ internal object DesktopStringResources {
                             val item = items.item(j) as Element
                             when (item.getAttribute("quantity")) {
                                 "one" -> pluralsOne[idx] = unescapeAndroidXml(item.textContent)
+                                "few" -> pluralsFew[idx] = unescapeAndroidXml(item.textContent)
+                                "many" -> pluralsMany[idx] = unescapeAndroidXml(item.textContent)
                                 "other" -> pluralsOther[idx] = unescapeAndroidXml(item.textContent)
                             }
                         }
@@ -211,7 +221,7 @@ internal object DesktopStringResources {
                 }
             }
         }
-        return Bundle(strings, pluralsOne, pluralsOther)
+        return Bundle(strings, pluralsOne, pluralsFew, pluralsMany, pluralsOther)
     }
 
     internal fun unescapeAndroidXml(raw: String): String {

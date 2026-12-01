@@ -7,6 +7,10 @@ MuxGrid uses one XML file per language. The build uses these files for Android r
 - **Canonical English source:** `core/designsystem/src/androidMain/res/values/strings.xml`
 - **Existing translations:**
   - Hungarian (`hu`): `core/designsystem/src/androidMain/res/values-hu/strings.xml`
+  - German (`de`): `core/designsystem/src/androidMain/res/values-de/strings.xml`
+  - French (`fr`): `core/designsystem/src/androidMain/res/values-fr/strings.xml`
+  - Spanish (`es`): `core/designsystem/src/androidMain/res/values-es/strings.xml`
+  - Polish (`pl`): `core/designsystem/src/androidMain/res/values-pl/strings.xml`
 - **Non-translatable brand name:** `app/src/main/res/values/strings.xml` (`app_name` is marked `translatable="false"` — do not translate it).
 
 ## Adding a New Language
@@ -21,8 +25,8 @@ MuxGrid uses one XML file per language. The build uses these files for Android r
    ```kotlin
    AppLanguageOption(tag = "de", nativeName = "Deutsch"),
    ```
-   - Android 13+ per-app language settings (`generateLocaleConfig = true`) will automatically pick up the new `values-<locale qualifier>` directory at build time.
    - Registering it in the shared list makes it selectable in **Settings → General → Language** on Android and desktop.
+4. Add the BCP 47 tag to [`app/src/main/res/xml/locale_config.xml`](../app/src/main/res/xml/locale_config.xml) for Android 13+ per-app language settings.
 
 ## Translation Guidelines
 

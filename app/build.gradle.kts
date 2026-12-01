@@ -109,7 +109,6 @@ android {
     }
 
     androidResources {
-        generateLocaleConfig = true
         // mpv-android-lib bundles unused DroidSansFallback (subfont.ttf) and cacert.pem;
         // MuxGrid never calls Utils.copyAssets() and streams through LocalMediaProxy.
         ignoreAssetsPattern = listOfNotNull(

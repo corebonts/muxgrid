@@ -26,6 +26,10 @@ object AppLanguageSupport {
         AppLanguageOption(tag = TAG_SYSTEM, nativeName = null),
         AppLanguageOption(tag = "en", nativeName = "English"),
         AppLanguageOption(tag = "hu", nativeName = "Magyar"),
+        AppLanguageOption(tag = "de", nativeName = "Deutsch"),
+        AppLanguageOption(tag = "fr", nativeName = "Français"),
+        AppLanguageOption(tag = "es", nativeName = "Español"),
+        AppLanguageOption(tag = "pl", nativeName = "Polski"),
     )
 
     fun normalizeToSupportedTag(raw: String): String {

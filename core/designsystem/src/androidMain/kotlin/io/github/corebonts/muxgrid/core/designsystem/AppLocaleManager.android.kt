@@ -13,7 +13,7 @@ import java.util.Locale
  * Coordinates per-app language selection across Android 9–12 (API 28–32) and Android 13+ (API 33+).
  *
  * - On API 33+, delegates directly to [LocaleManager.setApplicationLocales], staying 100% in sync
- *   with Android System Settings → Apps → MuxGrid → Language (backed by AGP `generateLocaleConfig`).
+ *   with Android System Settings → Apps → MuxGrid → Language (backed by the app's `locale_config.xml`).
  * - On API 28–32, persists the BCP-47 tag in a tiny synchronous `SharedPreferences` file read from
  *   `MainActivity.attachBaseContext` and calls `Activity.recreate()`.
  */
@@ -25,8 +25,7 @@ object AppLocaleManager {
     private const val KEY_LOCALE_TAG = "app_locale_tag"
 
     /**
-     * Supported locales in display order. When adding a new community `values-<tag>/strings.xml`,
-     * append an entry here with its native endonym.
+     * Supported locales in the order defined by [AppLanguageSupport].
      */
     val supportedLanguages: List<AppLanguageOption> = AppLanguageSupport.supportedLanguages
 

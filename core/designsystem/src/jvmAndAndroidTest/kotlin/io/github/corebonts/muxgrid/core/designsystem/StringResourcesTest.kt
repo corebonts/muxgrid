@@ -146,19 +146,18 @@ class StringResourcesTest {
             }
         }
 
-        // Hungarian is the reference non-English locale and must remain 100% translated.
-        val hu = parseStringsXml(File(root, "values-hu/strings.xml"))
         val expectedKeys = base.strings.keys - base.nonTranslatable
-        assertEquals(
-            expectedKeys,
-            hu.strings.keys,
-            "values-hu/strings.xml should translate every translatable string key",
-        )
-        assertEquals(
-            base.plurals.keys,
-            hu.plurals.keys,
-            "values-hu/strings.xml should translate every plurals key",
-        )
+        for (locale in listOf("hu", "de", "fr", "es", "pl")) {
+            val file = File(root, "values-$locale/strings.xml")
+            val translated = parseStringsXml(file)
+            assertEquals(expectedKeys, translated.strings.keys, "$file must translate every string")
+            assertEquals(base.plurals.keys, translated.plurals.keys, "$file must translate every plural")
+            if (locale == "pl") {
+                translated.plurals.forEach { (name, quantities) ->
+                    assertEquals(setOf("one", "few", "many", "other"), quantities.keys, "$file: $name")
+                }
+            }
+        }
     }
 
     @Test
@@ -167,6 +166,10 @@ class StringResourcesTest {
         assertEquals("en", AppLanguageSupport.normalizeToSupportedTag("en-US"))
         assertEquals("hu", AppLanguageSupport.normalizeToSupportedTag("hu-HU"))
         assertEquals("hu", AppLanguageSupport.normalizeToSupportedTag("hu"))
-        assertEquals("", AppLanguageSupport.normalizeToSupportedTag("de-DE"))
+        assertEquals("de", AppLanguageSupport.normalizeToSupportedTag("de-DE"))
+        assertEquals("fr", AppLanguageSupport.normalizeToSupportedTag("fr-CA"))
+        assertEquals("es", AppLanguageSupport.normalizeToSupportedTag("es-MX"))
+        assertEquals("pl", AppLanguageSupport.normalizeToSupportedTag("pl-PL"))
+        assertEquals("", AppLanguageSupport.normalizeToSupportedTag("ja-JP"))
     }
 }
