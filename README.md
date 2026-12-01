@@ -8,9 +8,9 @@
   <a href="#download--install"><img src="https://img.shields.io/badge/minSdk-28%20(Android%209%2B)-3DDC84?logo=android&logoColor=white" alt="minSdk 28 (Android 9+)" /></a>
 </p>
 
-A lightweight, native Android and Android TV client for **Tvheadend** (`4.3+`), built for sub-second channel zapping, local live pause/rewind (timeshift), smooth playback of completed and actively recording DVR shows, background audio playback on mobile, and a low-glare **Broadcast Monitor** dark interface across four themes (**Amber**, **Carbon**, **Aurora**, and **Indigo**).
+MuxGrid is a lightweight **Tvheadend** (`4.3+`) client for Android and Android TV, with experimental desktop builds for Linux and Windows. It offers sub-second channel zapping, local live pause/rewind (timeshift), smooth playback of completed and actively recording DVR shows, background audio playback on mobile, and a low-glare **Broadcast Monitor** dark interface across four themes (**Amber**, **Carbon**, **Aurora**, and **Indigo**).
 
-Built as a **single unified codebase** producing ABI-split APKs for Android phones, tablets, and Android TV / Google TV devices (`minSdk 28`).
+A **single codebase** produces ABI-split APKs for Android phones, tablets, and Android TV / Google TV devices (Android 9+), a Linux x86-64 AppImage, and a Windows x64 portable ZIP. See the [desktop guide](./docs/DESKTOP.md) for setup and controls.
 
 ## Screenshots
 

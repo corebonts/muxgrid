@@ -1,28 +1,28 @@
 # Translating MuxGrid
 
-MuxGrid keeps all translatable UI strings in a **single canonical XML file** so community contributors and translation platforms only need to manage one file per language.
+MuxGrid uses one XML file per language. The build uses these files for Android resources and generates the desktop string catalog from them.
 
 ## Where Strings Live
 
-- **Canonical English source:** `core/designsystem/src/main/res/values/strings.xml`
+- **Canonical English source:** `core/designsystem/src/androidMain/res/values/strings.xml`
 - **Existing translations:**
-  - Hungarian (`hu`): `core/designsystem/src/main/res/values-hu/strings.xml`
+  - Hungarian (`hu`): `core/designsystem/src/androidMain/res/values-hu/strings.xml`
 - **Non-translatable brand name:** `app/src/main/res/values/strings.xml` (`app_name` is marked `translatable="false"` — do not translate it).
 
 ## Adding a New Language
 
-1. Copy `core/designsystem/src/main/res/values/strings.xml` to:
+1. Copy `core/designsystem/src/androidMain/res/values/strings.xml` to:
    ```text
-   core/designsystem/src/main/res/values-<bcp47>/strings.xml
+   core/designsystem/src/androidMain/res/values-<locale qualifier>/strings.xml
    ```
    Examples: `values-de`, `values-fr`, `values-es`, `values-pt-rBR`, `values-pl`.
 2. Translate the text inside `<string>` and `<plurals>` elements.
-3. Register the new language with its **native endonym** in `AppLocaleManager.supportedLanguages` (`core/designsystem/src/main/java/io/github/corebonts/muxgrid/core/designsystem/AppLocaleManager.kt`), e.g.:
+3. Register the new language with its **native endonym** in `AppLanguageSupport.supportedLanguages` ([AppLanguageSupport.kt](../core/designsystem/src/jvmAndAndroidMain/kotlin/io/github/corebonts/muxgrid/core/designsystem/AppLanguageSupport.kt)), e.g.:
    ```kotlin
    AppLanguageOption(tag = "de", nativeName = "Deutsch"),
    ```
-   - Android 13+ per-app language settings (`generateLocaleConfig = true`) will automatically pick up the new `values-<bcp47>` directory at build time.
-   - Registering it in `AppLocaleManager` also makes it selectable in **Settings → General → Language** on Android 9–12 and Android TV.
+   - Android 13+ per-app language settings (`generateLocaleConfig = true`) will automatically pick up the new `values-<locale qualifier>` directory at build time.
+   - Registering it in the shared list makes it selectable in **Settings → General → Language** on Android and desktop.
 
 ## Translation Guidelines
 
@@ -37,10 +37,10 @@ MuxGrid keeps all translatable UI strings in a **single canonical XML file** so 
 
 ## Validating a Translation Locally
 
-Run the unit tests (including `StringResourcesTest`, which verifies XML well-formedness, duplicate keys, and placeholder parity) and Android Lint:
+Run the JVM string resource tests and Android Lint. The tests check XML well-formedness, duplicate keys, placeholder parity, and the generated desktop catalog.
 
 ```bash
-./gradlew :core:designsystem:test lintDebug
+./gradlew :core:designsystem:jvmTest :app:lintDebug
 ```
 
 Before opening a pull request, run the full CI check:

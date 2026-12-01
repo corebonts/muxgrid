@@ -1,13 +1,13 @@
-# AI Agent Guidelines — MuxGrid (`android-client`)
+# AI Agent Guidelines — MuxGrid
 
 This file is the single source of truth for AI coding assistants working in this repository (Antigravity, OpenCode, Claude Code, Codex, and compatible tools).
 
 ## Project Context
 
-MuxGrid is a unified native Android & Android TV client for Tvheadend (`4.3+`) built with Kotlin, Jetpack Compose, and Gradle (`minSdk 28`, JDK 17).
+MuxGrid is a Tvheadend (`4.3+`) client for Android and Android TV (`minSdk 28`), with experimental Linux x86-64 and Windows x64 desktop builds. It uses Kotlin, Compose Multiplatform, Gradle, and JDK 17.
 
-- **Modules:** `:app`, `:core:model`, `:core:htsp`, `:core:data`, `:core:player`, `:core:designsystem`, `:feature:mobile`, `:feature:tv`
-- **Key Docs:** [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN.md](docs/DESIGN.md), [docs/PROTOCOL.md](docs/PROTOCOL.md), [gradle/libs.versions.toml](gradle/libs.versions.toml)
+- **Modules:** `:app`, `:core:model`, `:core:htsp`, `:core:data`, `:core:player-core`, `:core:player`, `:core:designsystem`, `:feature:mobile`, `:feature:tv`, `:desktop`, `:desktop:player`
+- **Key Docs:** [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN.md](docs/DESIGN.md), [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/DESKTOP.md](docs/DESKTOP.md), [gradle/libs.versions.toml](gradle/libs.versions.toml)
 
 ---
 
@@ -53,7 +53,7 @@ When deploying to multiple connected Android / Android TV devices:
 
 ## 5. Architecture & Code Conventions
 
-- **Keep `:core:player` isolated:** Maintain the `PlaybackEngine` abstraction boundary in `:core:player` so GPL-licensed `libmpv` bindings stay decoupled from the rest of the Apache-2.0 codebase.
+- **Keep native playback adapters isolated.** Maintain the shared `PlaybackEngine` boundary in `:core:player-core`. Keep Android-specific bindings in `:core:player` and desktop-specific bindings in `:desktop:player`.
 - **Respect form-factor separation:** Keep phone/tablet UI in `:feature:mobile` and 10-ft D-pad TV UI in `:feature:tv`, sharing state/models via `:core:*` and visual tokens via `:core:designsystem` ([docs/DESIGN.md](docs/DESIGN.md)).
 - **Protect Android TV Compose performance:** On entry-level 32-bit ARM TVs, avoid patterns that trigger UI-thread jank or GPU layer stalls:
   - Keep D-pad focus memory non-observable (`TvFocusMemory`, including `guideWindowStartEpochSec`) and overlay the collapsible TV navigation rail over a fixed-width content area so focus/rail transitions never recompose or resize lazy grids/timelines.
