@@ -2,6 +2,13 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
+## [0.10.3] — 2026-12-06 — Know your limits
+
+- Capped `libmpv` `demuxer-max-bytes` and `demuxer-max-back-bytes` to a RAM-safe per-direction ceiling based on device memory (`32 MiB`/dir on ≤2.5 GiB TVs, `48 MiB`/dir on ≤4.5 GiB, `64 MiB`/dir on higher-RAM/desktop) so `libmpv` cannot exhaust RAM via in-memory packet metadata or disk-write fallback (`BaseMpvPlaybackEngine`, `MpvPlatformAdapter`, `MpvPlaybackEngine`).
+- Added an active disk-cache growth guard in `BaseMpvPlaybackEngine` that monitors `demuxer-cache-state.file-cache-bytes` (with an off-thread fallback) and available storage during live playback, seamlessly flipping `cache-on-disk=no` once the configured `TimeshiftWindow` disk budget or `512 MiB` storage reserve is reached instead of letting the append-only cache file fill `/data`, and fixed the paused-buffer auto-resume ratio to account for disk cache usage.
+- Throttled position-drift-only `MediaSession` invalidations in `MuxGridSessionPlayer` to at most once every 5 seconds while keeping playback state and metadata changes immediate, preventing Binder stall storms during playback hiccups.
+- Added **German (`de`)**, **French (`fr`)**, **Spanish (`es`)**, and **Polish (`pl`)** translations across Android and Desktop, and updated desktop and translation documentation.
+
 ## [0.10.2] — 2026-11-30 — Windows without a window
 
 - Fixed Windows desktop fullscreen leaving the native window title bar and frame visible by switching to true Win32 borderless fullscreen (`WindowsFullscreenController`) across both the Settings toggle and keyboard/player shortcuts (`F11`, `Alt+Enter`, double-click), while preserving floating/maximized bounds across toggles and restarts.
