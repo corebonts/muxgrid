@@ -1,5 +1,6 @@
 package io.github.corebonts.muxgrid.core.player
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Debug
 import android.os.Process
@@ -251,6 +252,18 @@ private class AndroidMpvPlatformAdapter(
 
     override fun availableDiskBytes(dir: File): Long =
         StatFs(dir.absolutePath).availableBytes
+
+    private val cachedTotalSystemMemoryBytes: Long? by lazy {
+        runCatching {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return@runCatching null
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.totalMem.takeIf { it > 0L }
+        }.getOrNull()
+    }
+
+    override fun totalSystemMemoryBytes(): Long? = cachedTotalSystemMemoryBytes
 
     override fun sampleCpuTimeMs(): Long = Process.getElapsedCpuTime()
 

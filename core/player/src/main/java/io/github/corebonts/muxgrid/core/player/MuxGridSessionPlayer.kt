@@ -55,6 +55,7 @@ internal class MuxGridSessionPlayer(
     private var lastSnapshotKey: SnapshotKey? = null
     private var lastNotifiedPosMs: Long = 0L
     private var lastNotifiedElapsedMs: Long = 0L
+    private var lastPosJumpNotifyElapsedMs: Long = 0L
     private var lastNotifiedPlaying: Boolean = false
 
     init {
@@ -78,16 +79,22 @@ internal class MuxGridSessionPlayer(
                     errorMsg = st.error?.message,
                 )
                 val nowElapsed = SystemClock.elapsedRealtime()
-                val expectedPosMs = if (lastNotifiedPlaying) {
-                    lastNotifiedPosMs + (nowElapsed - lastNotifiedElapsedMs).coerceAtLeast(0L)
-                } else {
-                    lastNotifiedPosMs
-                }
-                val posJump = abs(st.positionMs - expectedPosMs) >= 3_000L
-                if (key != lastSnapshotKey || posJump) {
+                val keyChanged = key != lastSnapshotKey
+                val posJump = !keyChanged && shouldInvalidateSessionForPositionJump(
+                    currentPosMs = st.positionMs,
+                    lastNotifiedPosMs = lastNotifiedPosMs,
+                    lastNotifiedElapsedMs = lastNotifiedElapsedMs,
+                    lastPosJumpNotifyElapsedMs = lastPosJumpNotifyElapsedMs,
+                    nowElapsedMs = nowElapsed,
+                    wasPlaying = lastNotifiedPlaying,
+                )
+                if (keyChanged || posJump) {
                     lastSnapshotKey = key
                     lastNotifiedPosMs = st.positionMs
                     lastNotifiedElapsedMs = nowElapsed
+                    if (posJump) {
+                        lastPosJumpNotifyElapsedMs = nowElapsed
+                    }
                     lastNotifiedPlaying = isPlaying
                     invalidateState()
                 }
@@ -261,4 +268,28 @@ internal class MuxGridSessionPlayer(
         scope.cancel()
         return Futures.immediateVoidFuture()
     }
+}
+
+private const val SESSION_POS_JUMP_THRESHOLD_MS = 3_000L
+private const val SESSION_POS_JUMP_MIN_INTERVAL_MS = 5_000L
+
+internal fun shouldInvalidateSessionForPositionJump(
+    currentPosMs: Long,
+    lastNotifiedPosMs: Long,
+    lastNotifiedElapsedMs: Long,
+    lastPosJumpNotifyElapsedMs: Long,
+    nowElapsedMs: Long,
+    wasPlaying: Boolean,
+): Boolean {
+    if (lastPosJumpNotifyElapsedMs > 0L &&
+        (nowElapsedMs - lastPosJumpNotifyElapsedMs) < SESSION_POS_JUMP_MIN_INTERVAL_MS
+    ) {
+        return false
+    }
+    val expectedPosMs = if (wasPlaying) {
+        lastNotifiedPosMs + (nowElapsedMs - lastNotifiedElapsedMs).coerceAtLeast(0L)
+    } else {
+        lastNotifiedPosMs
+    }
+    return abs(currentPosMs - expectedPosMs) >= SESSION_POS_JUMP_THRESHOLD_MS
 }

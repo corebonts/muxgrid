@@ -222,6 +222,15 @@ open class BaseMpvPlaybackEngine(
     private var effectiveForwardCapBytes: Long = DEFAULT_RAM_CACHE_BYTES
 
     @Volatile
+    private var effectiveRamCapPerDirBytes: Long = DEFAULT_RAM_CACHE_BYTES
+
+    @Volatile
+    private var effectiveDiskBudgetTotalBytes: Long = 0L
+
+    private var lastLiveDiskGuardCheckElapsedMs: Long = 0L
+    private var lastLiveAvailableDiskBytes: Long? = null
+
+    @Volatile
     private var hadFileLoaded: Boolean = false
 
     @Volatile
@@ -466,11 +475,13 @@ open class BaseMpvPlaybackEngine(
             setOptionString("cache-pause", "yes")
             setOptionString("cache-pause-initial", "yes")
             setOptionString("cache-pause-wait", DEFAULT_CACHE_PAUSE_WAIT_ARG)
+            val initialRamMb = (resolveSafeDemuxerRamPerDirBytes(adapter.totalSystemMemoryBytes()) / BYTES_PER_MIB)
+                .coerceAtLeast(LOW_RAM_CACHE_MIB)
             setOptionString("demuxer-seekable-cache", "yes")
             setOptionString("demuxer-donate-buffer", "yes")
             setOptionString("demuxer-cache-dir", mpvCacheDir.absolutePath)
-            setOptionString("demuxer-max-bytes", DEFAULT_RAM_CACHE_ARG)
-            setOptionString("demuxer-max-back-bytes", DEFAULT_RAM_CACHE_ARG)
+            setOptionString("demuxer-max-bytes", "${initialRamMb}MiB")
+            setOptionString("demuxer-max-back-bytes", "${initialRamMb}MiB")
             setOptionString("sub-visibility", "yes")
             setOptionString("force-window", "no")
             setOptionString("idle", "yes")
@@ -1362,17 +1373,25 @@ open class BaseMpvPlaybackEngine(
     }
 
     private fun configureLiveTimeshiftLocked(instance: MpvNativeClient, requested: TimeshiftWindow) {
-        val (bytesPerDir, useDisk) = resolveEffectiveTimeshiftBudget(requested)
-        effectiveForwardCapBytes = bytesPerDir
+        val ramPerDirBytes = resolveSafeDemuxerRamPerDirBytes(adapter.totalSystemMemoryBytes())
+        val (diskPerDirBytes, useDisk) = resolveEffectiveTimeshiftBudget(requested, ramPerDirBytes)
+        effectiveRamCapPerDirBytes = ramPerDirBytes
+        effectiveDiskBudgetTotalBytes = if (useDisk) diskPerDirBytes * 2L else 0L
+        effectiveForwardCapBytes = if (useDisk) diskPerDirBytes else ramPerDirBytes
         currentCacheOnDisk = useDisk
-        val mb = (bytesPerDir / BYTES_PER_MIB).coerceAtLeast(DEFAULT_RAM_CACHE_MIB)
+        lastLiveDiskGuardCheckElapsedMs = 0L
+        lastLiveAvailableDiskBytes = null
+        // In libmpv, demuxer-max-bytes / demuxer-max-back-bytes bound IN-RAM packet metadata when
+        // cache-on-disk=yes (and raw packet RAM if disk writes ever fail with ENOSPC or unserializable
+        // packets). Always cap them to a RAM-safe per-direction ceiling rather than the disk budget.
+        val ramMb = (ramPerDirBytes / BYTES_PER_MIB).coerceAtLeast(LOW_RAM_CACHE_MIB)
         instance.setPropertyString("cache-on-disk", if (useDisk) "yes" else "no")
         instance.setPropertyString(
             "demuxer-seekable-cache",
             if (requested != TimeshiftWindow.OFF) "yes" else "auto",
         )
-        instance.setPropertyString("demuxer-max-bytes", "${mb}MiB")
-        instance.setPropertyString("demuxer-max-back-bytes", "${mb}MiB")
+        instance.setPropertyString("demuxer-max-bytes", "${ramMb}MiB")
+        instance.setPropertyString("demuxer-max-back-bytes", "${ramMb}MiB")
         instance.setPropertyString("force-seekable", "no")
         if (requested != TimeshiftWindow.OFF && !useDisk) {
             postTimeshiftNotice(
@@ -1383,28 +1402,41 @@ open class BaseMpvPlaybackEngine(
     }
 
     private fun configureDvrCacheLocked(instance: MpvNativeClient, isGrowing: Boolean) {
+        val safeRamPerDir = resolveSafeDemuxerRamPerDirBytes(adapter.totalSystemMemoryBytes())
+        effectiveDiskBudgetTotalBytes = 0L
+        lastLiveDiskGuardCheckElapsedMs = 0L
+        lastLiveAvailableDiskBytes = null
         if (isGrowing) {
-            effectiveForwardCapBytes = GROWING_LIGHT_RAM_CACHE_BYTES
+            val bytesPerDir = minOf(GROWING_LIGHT_RAM_CACHE_BYTES, safeRamPerDir)
+            val mb = (bytesPerDir / BYTES_PER_MIB).coerceAtLeast(GROWING_LIGHT_RAM_CACHE_MIB)
+            effectiveRamCapPerDirBytes = bytesPerDir
+            effectiveForwardCapBytes = bytesPerDir
             currentCacheOnDisk = false
             instance.setPropertyString("cache-on-disk", "no")
             instance.setPropertyString("demuxer-seekable-cache", "yes")
-            instance.setPropertyString("demuxer-max-bytes", GROWING_LIGHT_RAM_CACHE_ARG)
-            instance.setPropertyString("demuxer-max-back-bytes", GROWING_LIGHT_RAM_CACHE_ARG)
+            instance.setPropertyString("demuxer-max-bytes", "${mb}MiB")
+            instance.setPropertyString("demuxer-max-back-bytes", "${mb}MiB")
             instance.setPropertyString("force-seekable", "yes")
         } else {
-            effectiveForwardCapBytes = DEFAULT_RAM_CACHE_BYTES
+            val bytesPerDir = minOf(DEFAULT_RAM_CACHE_BYTES, safeRamPerDir)
+            val mb = (bytesPerDir / BYTES_PER_MIB).coerceAtLeast(LOW_RAM_CACHE_MIB)
+            effectiveRamCapPerDirBytes = bytesPerDir
+            effectiveForwardCapBytes = bytesPerDir
             currentCacheOnDisk = false
             instance.setPropertyString("cache-on-disk", "no")
             instance.setPropertyString("demuxer-seekable-cache", "auto")
-            instance.setPropertyString("demuxer-max-bytes", DEFAULT_RAM_CACHE_ARG)
-            instance.setPropertyString("demuxer-max-back-bytes", DEFAULT_RAM_CACHE_ARG)
+            instance.setPropertyString("demuxer-max-bytes", "${mb}MiB")
+            instance.setPropertyString("demuxer-max-back-bytes", "${mb}MiB")
             instance.setPropertyString("force-seekable", "no")
         }
     }
 
-    private fun resolveEffectiveTimeshiftBudget(requested: TimeshiftWindow): Pair<Long, Boolean> {
+    private fun resolveEffectiveTimeshiftBudget(
+        requested: TimeshiftWindow,
+        ramFallbackPerDirBytes: Long = DEFAULT_RAM_CACHE_BYTES,
+    ): Pair<Long, Boolean> {
         if (requested == TimeshiftWindow.OFF) {
-            return DEFAULT_RAM_CACHE_BYTES to false
+            return ramFallbackPerDirBytes to false
         }
         val availableBytes = runCatching {
             mpvCacheDir.mkdirs()
@@ -1412,8 +1444,8 @@ open class BaseMpvPlaybackEngine(
         }.getOrDefault(0L)
         val usableBytes = (availableBytes - DISK_SAFETY_RESERVE_BYTES).coerceAtLeast(0L)
         val maxPerDirection = usableBytes / 2L
-        if (maxPerDirection < DEFAULT_RAM_CACHE_BYTES) {
-            return DEFAULT_RAM_CACHE_BYTES to false
+        if (maxPerDirection < ramFallbackPerDirBytes) {
+            return ramFallbackPerDirBytes to false
         }
         return minOf(requested.maxBytesPerDirection, maxPerDirection) to true
     }
@@ -1575,6 +1607,23 @@ open class BaseMpvPlaybackEngine(
         val cacheMap = runCatching { cacheNode?.asMap() }.getOrNull()
         val (rangeStartSec, rangeEndSec) = readSeekableCacheRangeSecLocked(instance, cacheMap)
         val fwBytes = cacheMap?.get("fw-bytes")?.asInt() ?: 0L
+        val fileCacheBytes = runCatching { cacheMap?.get("file-cache-bytes")?.asInt() }.getOrNull()
+            ?.takeIf { it > 0L }
+        if (fileCacheBytes != null) {
+            mpvReportsFileCacheBytes = true
+        }
+
+        val nowElapsed = monotonicElapsedMs()
+        if (currentCacheOnDisk &&
+            (lastLiveDiskGuardCheckElapsedMs == 0L || nowElapsed - lastLiveDiskGuardCheckElapsedMs >= LIVE_DISK_GUARD_CHECK_INTERVAL_MS)
+        ) {
+            lastLiveDiskGuardCheckElapsedMs = nowElapsed
+            lastLiveAvailableDiskBytes = runCatching { adapter.availableDiskBytes(mpvCacheDir) }.getOrNull()
+            if (fileCacheBytes == null && !mpvReportsFileCacheBytes && !diagnosticsEnabled) {
+                scheduleDiskCacheGuardSample(playbackGeneration.get())
+            }
+        }
+        val diskUsedBytes = if (currentCacheOnDisk) fileCacheBytes ?: cachedDiskCacheBytes else null
 
         val posSec = runCatching { instance.getPropertyDouble("time-pos") }.getOrNull()
             ?: (currentState.positionMs / 1000.0)
@@ -1588,7 +1637,7 @@ open class BaseMpvPlaybackEngine(
         val (smoothedStartMs, smoothedEndMs) = timeshiftSmoother.update(
             rawStartMs = (cacheStartSec * 1000.0).toLong(),
             rawEndMs = (cacheEndSec * 1000.0).toLong(),
-            nowRealtimeMs = monotonicElapsedMs(),
+            nowRealtimeMs = nowElapsed,
         )
         val metrics = liveStrategy.computeTimeshiftMetrics(
             positionMs = (posSec * 1000.0).toLong(),
@@ -1597,11 +1646,58 @@ open class BaseMpvPlaybackEngine(
             timeshiftEnabled = currentTimeshiftWindow != TimeshiftWindow.OFF,
         )
 
-        if (currentTimeshiftWindow != TimeshiftWindow.OFF &&
+        var diskGuardTriggered = false
+        if (currentCacheOnDisk) {
+            val trigger = shouldDisableDiskCacheOnGrowth(
+                diskCacheBytes = diskUsedBytes,
+                diskBudgetTotalBytes = effectiveDiskBudgetTotalBytes,
+                availableDiskBytes = lastLiveAvailableDiskBytes,
+                diskSafetyReserveBytes = DISK_SAFETY_RESERVE_BYTES,
+            )
+            if (trigger != null) {
+                diskGuardTriggered = true
+                // libmpv's cache-on-disk temp file is append-only and never bounded by demuxer-max-bytes.
+                // Flipping cache-on-disk=no stops further file growth immediately without interrupting
+                // playback, falling back to the bounded RAM ring buffer (effectiveRamCapPerDirBytes).
+                instance.setPropertyString("cache-on-disk", "no")
+                currentCacheOnDisk = false
+                effectiveDiskBudgetTotalBytes = 0L
+                effectiveForwardCapBytes = effectiveRamCapPerDirBytes
+                adapter.logInfo(
+                    TAG,
+                    "live disk cache guard triggered ($trigger): used=$diskUsedBytes free=$lastLiveAvailableDiskBytes; switched to bounded RAM buffer",
+                )
+                if (currentState.isPaused) {
+                    instance.setPropertyBoolean("pause", false)
+                    postTimeshiftNotice(
+                        if (trigger == DiskCacheGuardTrigger.LOW_STORAGE) {
+                            TimeshiftNotice.LOW_STORAGE_MEMORY_BUFFER
+                        } else {
+                            TimeshiftNotice.BUFFER_FULL_RESUMED
+                        },
+                        autoClearMs = TIMESHIFT_NOTICE_LONG_MS,
+                    )
+                } else if (trigger == DiskCacheGuardTrigger.LOW_STORAGE) {
+                    postTimeshiftNotice(
+                        TimeshiftNotice.LOW_STORAGE_MEMORY_BUFFER,
+                        autoClearMs = TIMESHIFT_NOTICE_LONG_MS,
+                    )
+                }
+            }
+        }
+
+        if (!diskGuardTriggered &&
+            currentTimeshiftWindow != TimeshiftWindow.OFF &&
             currentState.isPaused &&
-            effectiveForwardCapBytes > 0L
+            effectiveRamCapPerDirBytes > 0L
         ) {
-            val fillRatio = fwBytes.toDouble() / effectiveForwardCapBytes.toDouble()
+            val fillRatio = computeTimeshiftPauseFillRatio(
+                cacheOnDisk = currentCacheOnDisk,
+                fwBytes = fwBytes,
+                diskCacheBytes = diskUsedBytes,
+                ramCapPerDirBytes = effectiveRamCapPerDirBytes,
+                diskBudgetTotalBytes = effectiveDiskBudgetTotalBytes,
+            )
             if (fillRatio >= TIMESHIFT_FULL_RESUME_RATIO) {
                 instance.setPropertyBoolean("pause", false)
                 postTimeshiftNotice(
@@ -1632,6 +1728,34 @@ open class BaseMpvPlaybackEngine(
             }
         }
         return cacheMap
+    }
+
+    private fun scheduleDiskCacheGuardSample(gen: Long) {
+        if (explicitlyStopped || playbackGeneration.get() != gen || !currentCacheOnDisk || mpvReportsFileCacheBytes) return
+        val nowElapsed = monotonicElapsedMs()
+        if (cachedDiskCacheBytes != null && nowElapsed - lastDiskCacheSampleElapsedMs < LIVE_DISK_GUARD_CHECK_INTERVAL_MS) return
+        synchronized(systemDiagnosticsLock) {
+            if (explicitlyStopped || playbackGeneration.get() != gen || systemDiagnosticsJob?.isActive == true) return
+            engineScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val diskBytes = runCatching { adapter.measureDiskCacheBytes(mpvCacheDir) }.getOrNull()
+                        coroutineContext.ensureActive()
+                        cachedDiskCacheBytes = diskBytes
+                        lastDiskCacheSampleElapsedMs = monotonicElapsedMs()
+                    }
+                } finally {
+                    synchronized(systemDiagnosticsLock) {
+                        if (systemDiagnosticsJob === coroutineContext[Job]) {
+                            systemDiagnosticsJob = null
+                        }
+                    }
+                }
+            }.also { created ->
+                systemDiagnosticsJob = created
+                created.start()
+            }
+        }
     }
 
     private fun readSeekableCacheRangeSecLocked(
@@ -2466,14 +2590,17 @@ open class BaseMpvPlaybackEngine(
         private const val SEEK_POLL_INTERVAL_MS = 200L
         private const val MEMORY_STATS_SAMPLE_INTERVAL_MS = 1_500L
         private const val DISK_CACHE_SAMPLE_INTERVAL_MS = 2_000L
-        private const val BYTES_PER_MIB = 1024L * 1024L
-        private const val DEFAULT_RAM_CACHE_MIB = 64L
+        private const val LIVE_DISK_GUARD_CHECK_INTERVAL_MS = 5_000L
+        internal const val BYTES_PER_MIB = 1024L * 1024L
+        internal const val LOW_RAM_CACHE_MIB = 32L
+        internal const val MID_RAM_CACHE_MIB = 48L
+        internal const val DEFAULT_RAM_CACHE_MIB = 64L
         private const val DEFAULT_RAM_CACHE_BYTES = DEFAULT_RAM_CACHE_MIB * BYTES_PER_MIB
-        private const val DEFAULT_RAM_CACHE_ARG = "${DEFAULT_RAM_CACHE_MIB}MiB"
+        internal const val LOW_RAM_SYSTEM_THRESHOLD_BYTES = 2_560L * BYTES_PER_MIB
+        internal const val MID_RAM_SYSTEM_THRESHOLD_BYTES = 4_608L * BYTES_PER_MIB
         private const val GROWING_LIGHT_RAM_CACHE_MIB = 24L
         private const val GROWING_LIGHT_RAM_CACHE_BYTES = GROWING_LIGHT_RAM_CACHE_MIB * BYTES_PER_MIB
-        private const val GROWING_LIGHT_RAM_CACHE_ARG = "${GROWING_LIGHT_RAM_CACHE_MIB}MiB"
-        private const val DISK_SAFETY_RESERVE_BYTES = 512L * BYTES_PER_MIB
+        internal const val DISK_SAFETY_RESERVE_BYTES = 512L * BYTES_PER_MIB
         private const val SURFACE_DETACH_TIMEOUT_MS = 1_500L
         private const val SEEK_GUARD_SUBMIT_MS = 1_200L
         private const val SEEK_GUARD_SETTLE_MS = 450L
@@ -2530,4 +2657,61 @@ internal fun computeLiveVideoRestoreSeekSec(
     val gapSec = cacheEndSec - posSec
     if (gapSec <= 0.5) return null
     return (cacheEndSec - 0.15).coerceAtLeast(posSec)
+}
+
+internal enum class DiskCacheGuardTrigger {
+    BUDGET_REACHED,
+    LOW_STORAGE,
+}
+
+/**
+ * Returns a RAM-safe per-direction `demuxer-max-bytes` / `demuxer-max-back-bytes` cap.
+ *
+ * In `libmpv`, these properties bound in-RAM packet metadata when `cache-on-disk=yes` — and bound
+ * raw packet payloads in RAM if disk writes fail (`ENOSPC` / unserializable packet). With
+ * `demuxer-donate-buffer=yes`, `libmpv` may allocate up to `2 * cap` in RAM, so entry-level
+ * 2 GB Android TVs are capped at 32 MiB/dir (64 MiB total).
+ */
+internal fun resolveSafeDemuxerRamPerDirBytes(totalSystemMemoryBytes: Long?): Long {
+    val mb = when {
+        totalSystemMemoryBytes == null || totalSystemMemoryBytes <= 0L -> BaseMpvPlaybackEngine.DEFAULT_RAM_CACHE_MIB
+        totalSystemMemoryBytes <= BaseMpvPlaybackEngine.LOW_RAM_SYSTEM_THRESHOLD_BYTES -> BaseMpvPlaybackEngine.LOW_RAM_CACHE_MIB
+        totalSystemMemoryBytes <= BaseMpvPlaybackEngine.MID_RAM_SYSTEM_THRESHOLD_BYTES -> BaseMpvPlaybackEngine.MID_RAM_CACHE_MIB
+        else -> BaseMpvPlaybackEngine.DEFAULT_RAM_CACHE_MIB
+    }
+    return mb * BaseMpvPlaybackEngine.BYTES_PER_MIB
+}
+
+internal fun computeTimeshiftPauseFillRatio(
+    cacheOnDisk: Boolean,
+    fwBytes: Long,
+    diskCacheBytes: Long?,
+    ramCapPerDirBytes: Long,
+    diskBudgetTotalBytes: Long,
+): Double {
+    val ramRatio = if (ramCapPerDirBytes > 0L) {
+        (fwBytes.coerceAtLeast(0L).toDouble() / ramCapPerDirBytes.toDouble())
+    } else {
+        0.0
+    }
+    if (!cacheOnDisk || diskBudgetTotalBytes <= 0L || diskCacheBytes == null) {
+        return ramRatio
+    }
+    val diskRatio = diskCacheBytes.coerceAtLeast(0L).toDouble() / diskBudgetTotalBytes.toDouble()
+    return maxOf(ramRatio, diskRatio)
+}
+
+internal fun shouldDisableDiskCacheOnGrowth(
+    diskCacheBytes: Long?,
+    diskBudgetTotalBytes: Long,
+    availableDiskBytes: Long?,
+    diskSafetyReserveBytes: Long,
+): DiskCacheGuardTrigger? {
+    if (availableDiskBytes != null && availableDiskBytes <= diskSafetyReserveBytes) {
+        return DiskCacheGuardTrigger.LOW_STORAGE
+    }
+    if (diskBudgetTotalBytes > 0L && diskCacheBytes != null && diskCacheBytes >= diskBudgetTotalBytes) {
+        return DiskCacheGuardTrigger.BUDGET_REACHED
+    }
+    return null
 }

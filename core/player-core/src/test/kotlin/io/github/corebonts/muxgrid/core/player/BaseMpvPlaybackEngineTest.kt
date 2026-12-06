@@ -7,8 +7,10 @@ import io.github.corebonts.muxgrid.core.model.GrowingDvrFile
 import io.github.corebonts.muxgrid.core.model.HwDecPreset
 import io.github.corebonts.muxgrid.core.model.PlaybackStatus
 import io.github.corebonts.muxgrid.core.model.StreamTicket
+import io.github.corebonts.muxgrid.core.model.TimeshiftWindow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -23,6 +25,7 @@ class BaseMpvPlaybackEngineTest {
         override var isInitialized: Boolean = true
         val commands = CopyOnWriteArrayList<List<String>>()
         val properties = HashMap<String, Any?>()
+        @Volatile var cacheStateNode: MpvNodeValue? = null
         var listener: MpvEventListener? = null
         var closed = false
 
@@ -51,7 +54,8 @@ class BaseMpvPlaybackEngineTest {
         override fun getPropertyBoolean(name: String): Boolean? = properties[name] as? Boolean
         override fun getPropertyLong(name: String): Long? = properties[name] as? Long
         override fun getPropertyDouble(name: String): Double? = properties[name] as? Double
-        override fun getPropertyNode(name: String): MpvNodeValue? = null
+        override fun getPropertyNode(name: String): MpvNodeValue? =
+            if (name == "demuxer-cache-state") cacheStateNode else null
         override fun observeProperty(name: String, format: MpvFormat) = Unit
         override fun command(vararg args: String): Int {
             commands.add(args.toList())
@@ -69,10 +73,15 @@ class BaseMpvPlaybackEngineTest {
     private class FakeAdapter(
         root: File,
         private val client: FakeMpvClient,
+        private val totalRamBytes: Long? = null,
+        var availableDisk: Long = 10L * 1024L * 1024L * 1024L,
     ) : MpvPlatformAdapter {
         override val cacheDir: File = File(root, "cache")
         override val configDir: File = File(root, "config")
         var validTarget = true
+
+        override fun availableDiskBytes(dir: File): Long = availableDisk
+        override fun totalSystemMemoryBytes(): Long? = totalRamBytes
 
         override fun createClient(): MpvNativeClient = client
         override fun configureInitialOptions(client: MpvNativeClient) = Unit
@@ -181,6 +190,141 @@ class BaseMpvPlaybackEngineTest {
             assertFalse(replaceCmd[1].contains("spliceOffset=0"), "Expected non-zero spliceOffset in ${replaceCmd[1]}")
             assertEquals(PlaybackStatus.BUFFERING, engine.state.value.status)
             assertTrue(engine.state.value.isSeeking)
+        } finally {
+            engine.destroy()
+        }
+    }
+
+    @Test
+    fun `resolveSafeDemuxerRamPerDirBytes scales down for low-RAM TVs`() {
+        val mib = 1024L * 1024L
+        assertEquals(32L * mib, resolveSafeDemuxerRamPerDirBytes(2_048L * mib))
+        assertEquals(32L * mib, resolveSafeDemuxerRamPerDirBytes(2_560L * mib))
+        assertEquals(48L * mib, resolveSafeDemuxerRamPerDirBytes(4_096L * mib))
+        assertEquals(64L * mib, resolveSafeDemuxerRamPerDirBytes(8_192L * mib))
+        assertEquals(64L * mib, resolveSafeDemuxerRamPerDirBytes(null))
+    }
+
+    @Test
+    fun `computeTimeshiftPauseFillRatio accounts for disk cache usage under cache-on-disk`() {
+        val mib = 1024L * 1024L
+        val ratio = computeTimeshiftPauseFillRatio(
+            cacheOnDisk = true,
+            fwBytes = 4L * mib, // small metadata size
+            diskCacheBytes = 990L * mib,
+            ramCapPerDirBytes = 32L * mib,
+            diskBudgetTotalBytes = 1_024L * mib,
+        )
+        assertTrue(ratio > 0.96, "Expected disk ratio to dominate, got $ratio")
+
+        val ramOnlyRatio = computeTimeshiftPauseFillRatio(
+            cacheOnDisk = false,
+            fwBytes = 16L * mib,
+            diskCacheBytes = 990L * mib,
+            ramCapPerDirBytes = 32L * mib,
+            diskBudgetTotalBytes = 1_024L * mib,
+        )
+        assertEquals(0.5, ramOnlyRatio, 0.001)
+    }
+
+    @Test
+    fun `shouldDisableDiskCacheOnGrowth triggers on budget reached or low storage`() {
+        val mib = 1024L * 1024L
+        val reserve = 512L * mib
+        assertNull(
+            shouldDisableDiskCacheOnGrowth(
+                diskCacheBytes = 500L * mib,
+                diskBudgetTotalBytes = 1_024L * mib,
+                availableDiskBytes = 4_000L * mib,
+                diskSafetyReserveBytes = reserve,
+            ),
+        )
+        assertEquals(
+            DiskCacheGuardTrigger.BUDGET_REACHED,
+            shouldDisableDiskCacheOnGrowth(
+                diskCacheBytes = 1_024L * mib,
+                diskBudgetTotalBytes = 1_024L * mib,
+                availableDiskBytes = 4_000L * mib,
+                diskSafetyReserveBytes = reserve,
+            ),
+        )
+        assertEquals(
+            DiskCacheGuardTrigger.LOW_STORAGE,
+            shouldDisableDiskCacheOnGrowth(
+                diskCacheBytes = 200L * mib,
+                diskBudgetTotalBytes = 1_024L * mib,
+                availableDiskBytes = 500L * mib,
+                diskSafetyReserveBytes = reserve,
+            ),
+        )
+    }
+
+    @Test
+    fun `live timeshift caps demuxer RAM metadata on 2GB TV and disables disk cache at budget`(@TempDir tempDir: Path) {
+        val mib = 1024L * 1024L
+        val fakeClient = FakeMpvClient()
+        val adapter = FakeAdapter(
+            root = tempDir.toFile(),
+            client = fakeClient,
+            totalRamBytes = 2_048L * mib,
+            availableDisk = 5_500L * mib,
+        )
+        val engine = BaseMpvPlaybackEngine(
+            adapter = adapter,
+            serverBaseUrlProvider = { "http://127.0.0.1:9981" },
+            ticketProvider = { StreamTicket("stream/channel/$it", "t") },
+            initialTimeshiftWindow = TimeshiftWindow.GB_1,
+            conflictFinder = { null },
+        )
+
+        try {
+            val channel = Channel(id = 7L, number = 7, name = "News HD")
+            engine.playChannel(channel, HwDecPreset.MEDIACODEC_ZERO_COPY)
+
+            val deadlineLoad = System.currentTimeMillis() + 3_000L
+            while (fakeClient.commands.none { it.firstOrNull() == "loadfile" } && System.currentTimeMillis() < deadlineLoad) {
+                Thread.sleep(10)
+            }
+            assertEquals("yes", fakeClient.properties["cache-on-disk"])
+            assertEquals("32MiB", fakeClient.properties["demuxer-max-bytes"])
+            assertEquals("32MiB", fakeClient.properties["demuxer-max-back-bytes"])
+
+            fakeClient.listener?.onEvent(MpvEventId.START_FILE, null)
+            fakeClient.listener?.onEvent(MpvEventId.FILE_LOADED, null)
+            val deadlinePlaying = System.currentTimeMillis() + 3_000L
+            while (engine.state.value.status != PlaybackStatus.PLAYING && System.currentTimeMillis() < deadlinePlaying) {
+                Thread.sleep(10)
+            }
+            assertEquals(PlaybackStatus.PLAYING, engine.state.value.status)
+
+            // Simulate append-only disk cache reaching the 1 GB TimeshiftWindow.GB_1 budget.
+            fakeClient.cacheStateNode = MpvNodeValue.MapValue(
+                mapOf(
+                    "fw-bytes" to MpvNodeValue.IntValue(2L * mib),
+                    "file-cache-bytes" to MpvNodeValue.IntValue(1_024L * mib),
+                    "seekable-ranges" to MpvNodeValue.ArrayValue(
+                        listOf(
+                            MpvNodeValue.MapValue(
+                                mapOf(
+                                    "start" to MpvNodeValue.DoubleValue(0.0),
+                                    "end" to MpvNodeValue.DoubleValue(900.0),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+
+            val deadlineGuard = System.currentTimeMillis() + 3_000L
+            while (fakeClient.properties["cache-on-disk"] != "no" && System.currentTimeMillis() < deadlineGuard) {
+                Thread.sleep(25)
+            }
+            assertEquals(
+                "no",
+                fakeClient.properties["cache-on-disk"],
+                "Expected cache-on-disk to switch off seamlessly once disk budget is reached",
+            )
+            assertEquals(PlaybackStatus.PLAYING, engine.state.value.status)
         } finally {
             engine.destroy()
         }

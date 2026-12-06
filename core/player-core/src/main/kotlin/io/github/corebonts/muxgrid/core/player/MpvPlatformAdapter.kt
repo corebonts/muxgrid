@@ -45,6 +45,7 @@ interface MpvPlatformAdapter {
     fun clearVideoTargetOnDestroy()
 
     fun availableDiskBytes(dir: File): Long = dir.usableSpace
+    fun totalSystemMemoryBytes(): Long? = null
     fun sampleCpuTimeMs(): Long? = null
     fun sampleMemoryStats(): PlatformMemoryStats = PlatformMemoryStats.sampleJvmOnly()
     fun measureDiskCacheBytes(cacheRoot: File): Long? = null
