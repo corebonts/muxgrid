@@ -1357,6 +1357,190 @@ class HtspClientTest {
         }
     }
 
+    @Test
+    fun `parses autorec push events and executes autorec CRUD RPCs with upstream wire quirks`() = runBlocking {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
+            val serverTask = async(Dispatchers.IO) {
+                server.accept().use { sock ->
+                    val input = BufferedInputStream(sock.getInputStream())
+                    val output = BufferedOutputStream(sock.getOutputStream())
+
+                    val hello = HtsMsgCodec.readFrame(input)
+                    output.write(
+                        HtsMsgCodec.encodeFrame(
+                            htsMap {
+                                put("seq", hello.getLong("seq")!!)
+                                put("htspversion", 44)
+                                put("servername", "MockTvh")
+                                put("serverversion", "4.3-mock")
+                            },
+                        ),
+                    )
+                    output.flush()
+
+                    val sync = readUntilEnableAsyncMetadata(input, output)
+                    output.write(HtsMsgCodec.encodeFrame(htsMap { put("seq", sync.getLong("seq")!!) }))
+                    output.write(
+                        HtsMsgCodec.encodeFrame(
+                            htsMap {
+                                put("method", "autorecEntryAdd")
+                                put("id", "uuid-rule-1")
+                                put("enabled", 1)
+                                put("name", "Evening News")
+                                put("title", "^Evening News$")
+                                put("fulltext", 0)
+                                put("channel", 101L)
+                                put("daysOfWeek", 0x1f)
+                                put("start", 1140)
+                                put("startWindow", 1260)
+                                put("minDuration", 1800)
+                                put("maxDuration", 5400)
+                                put("dupDetect", 1)
+                                put("broadcastType", 1)
+                                put("priority", 2)
+                                put("startExtra", 2L)
+                                put("stopExtra", 5L)
+                            },
+                        ),
+                    )
+                    output.write(
+                        HtsMsgCodec.encodeFrame(
+                            htsMap {
+                                put("method", "dvrEntryAdd")
+                                put("id", 701L)
+                                put("channel", 101L)
+                                put("start", 2000L)
+                                put("stop", 5600L)
+                                put("title", "Evening News")
+                                put("state", "scheduled")
+                                put("autorecId", "uuid-rule-1")
+                                put("eventId", 9001L)
+                            },
+                        ),
+                    )
+                    output.write(HtsMsgCodec.encodeFrame(htsMap { put("method", "initialSyncCompleted") }))
+                    output.flush()
+
+                    repeat(5) {
+                        val req = HtsMsgCodec.readFrame(input)
+                        val seq = req.getLong("seq")!!
+                        val reply = when (req.getString("method")) {
+                            "getDvrConfigs" -> htsMap {
+                                put("seq", seq)
+                                put(
+                                    "dvrconfigs",
+                                    listOf(
+                                        HtsValue.MapVal(
+                                            htsMap {
+                                                put("uuid", "cfg-1")
+                                                put("name", "Default")
+                                                put("comment", "Main")
+                                            },
+                                        ),
+                                    ),
+                                )
+                            }
+                            "addAutorecEntry" -> {
+                                assertEquals("^News Hour$", req.getString("title"))
+                                assertEquals(101L, req.getLong("channelId"))
+                                // Verify lowercase wire keys expected by upstream htsp_serierec_convert
+                                assertEquals(1800L, req.getLong("minduration"))
+                                assertEquals(3600L, req.getLong("maxduration"))
+                                assertEquals(1170L, req.getLong("start"))
+                                assertEquals(1230L, req.getLong("startWindow"))
+                                htsMap {
+                                    put("seq", seq)
+                                    put("id", "uuid-created-2")
+                                    put("success", 1L)
+                                }
+                            }
+                            "updateAutorecEntry" -> {
+                                // Must ALWAYS send channelId so Tvheadend never wipes the channel
+                                assertTrue(req.containsKey("channelId"))
+                                if (req.getString("id") == "uuid-rule-1") {
+                                    assertEquals(0L, req.getLong("enabled"))
+                                    assertEquals(101L, req.getLong("channelId"))
+                                } else {
+                                    assertEquals("uuid-created-2", req.getString("id"))
+                                    assertEquals(-1L, req.getLong("channelId"))
+                                }
+                                htsMap {
+                                    put("seq", seq)
+                                    put("success", 1L)
+                                }
+                            }
+                            "deleteAutorecEntry" -> {
+                                assertEquals("uuid-created-2", req.getString("id"))
+                                htsMap {
+                                    put("seq", seq)
+                                    put("success", 1L)
+                                }
+                            }
+                            else -> htsMap { put("seq", seq) }
+                        }
+                        output.write(HtsMsgCodec.encodeFrame(reply))
+                        output.flush()
+                    }
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val client = HtspClient(scope = scope)
+            val collected = mutableListOf<HtspPushEvent>()
+            val collector = launch(Dispatchers.IO) {
+                client.events.collect { collected.add(it) }
+            }
+            try {
+                client.connect(ServerProfile(host = "127.0.0.1", htspPort = server.localPort))
+                withTimeout(5_000) {
+                    client.connectionState.first { it is ConnectionState.Connected }
+                }
+
+                val configs = client.getDvrConfigs()
+                assertEquals(1, configs.size)
+                assertEquals("cfg-1", configs.first().uuid)
+
+                val createdId = client.addAutorecEntry(
+                    io.github.corebonts.muxgrid.core.model.AutorecDraft(
+                        titleQuery = "News Hour",
+                        matchMode = io.github.corebonts.muxgrid.core.model.AutorecMatchMode.EXACT,
+                        channelId = 101L,
+                        startMin = 1170,
+                        startWindowMin = 1230,
+                        minDurationSec = 1800,
+                        maxDurationSec = 3600,
+                    ),
+                )
+                assertEquals("uuid-created-2", createdId)
+
+                val pushedRule = collected.filterIsInstance<HtspPushEvent.AutorecEntryAdd>().first().entry
+                assertEquals("uuid-rule-1", pushedRule.id)
+                assertEquals(101L, pushedRule.channelId)
+                assertEquals(1800, pushedRule.minDurationSec)
+                assertEquals(5400, pushedRule.maxDurationSec)
+
+                val pushedDvr = collected.filterIsInstance<HtspPushEvent.DvrEntryAdd>().first().entry
+                assertEquals("uuid-rule-1", pushedDvr.autorecId)
+                assertEquals(9001L, pushedDvr.eventId)
+
+                client.setAutorecEnabled(pushedRule, enabled = false)
+                client.updateAutorecEntry(
+                    id = createdId,
+                    draft = io.github.corebonts.muxgrid.core.model.AutorecDraft(
+                        titleQuery = "News Hour",
+                        channelId = null,
+                    ),
+                )
+                client.deleteAutorecEntry(createdId)
+            } finally {
+                collector.cancel()
+                client.disconnect()
+                scope.cancel()
+                serverTask.await()
+            }
+        }
+    }
+
     private fun readUntilEnableAsyncMetadata(
         input: BufferedInputStream,
         output: BufferedOutputStream,

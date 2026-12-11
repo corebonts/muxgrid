@@ -1,8 +1,14 @@
 package io.github.corebonts.muxgrid.core.htsp
 
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.ConnectionTestResult
+import io.github.corebonts.muxgrid.core.model.DvrConfigInfo
 import io.github.corebonts.muxgrid.core.model.ServerProfile
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +52,9 @@ class HtspClient(
 ) {
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _serverZoneId = MutableStateFlow<ZoneId>(ZoneId.systemDefault())
+    val serverZoneId: StateFlow<ZoneId> = _serverZoneId.asStateFlow()
 
     private val eventChannel = Channel<HtspPushEvent>(Channel.UNLIMITED)
     val events: Flow<HtspPushEvent> = eventChannel.receiveAsFlow()
@@ -415,6 +424,145 @@ class HtspClient(
         assertDvrSuccess("updateDvrEntry", reply)
     }
 
+    suspend fun getDvrConfigs(): List<DvrConfigInfo> {
+        val reply = rpc("getDvrConfigs", htsMap {})
+        return reply.getMapList("dvrconfigs").mapNotNull { cfg ->
+            val uuid = cfg.getString("uuid")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = cfg.getString("name").orEmpty()
+            val comment = cfg.getString("comment").orEmpty()
+            DvrConfigInfo(uuid = uuid, name = name, comment = comment)
+        }
+    }
+
+    suspend fun addAutorecEntry(draft: AutorecDraft): String {
+        val htspVer = currentNegotiatedHtspVersion()
+        val reply = rpc(
+            "addAutorecEntry",
+            buildAutorecRpcPayload(
+                draft = draft,
+                isUpdate = false,
+                existingId = null,
+                htspVersion = htspVer,
+            ),
+        )
+        assertDvrSuccess("addAutorecEntry", reply)
+        return reply.getString("id")?.takeIf { it.isNotBlank() }
+            ?: throw HtspException("Missing id in addAutorecEntry reply")
+    }
+
+    suspend fun updateAutorecEntry(
+        id: String,
+        draft: AutorecDraft,
+    ) {
+        val htspVer = currentNegotiatedHtspVersion()
+        if (htspVer < 25) {
+            throw HtspException("Server HTSP v$htspVer does not support updateAutorecEntry (requires v25+)")
+        }
+        val reply = rpc(
+            "updateAutorecEntry",
+            buildAutorecRpcPayload(
+                draft = draft,
+                isUpdate = true,
+                existingId = id,
+                htspVersion = htspVer,
+            ),
+        )
+        assertDvrSuccess("updateAutorecEntry", reply)
+    }
+
+    /**
+     * Toggles an existing autorec rule on/off without altering other fields.
+     *
+     * CRITICAL: Tvheadend's `htsp_serierec_convert()` clears the channel restriction whenever
+     * `channelId` is omitted on `updateAutorecEntry`, so `channelId` MUST always be sent.
+     */
+    suspend fun setAutorecEnabled(
+        existing: AutorecEntry,
+        enabled: Boolean,
+    ) {
+        val htspVer = currentNegotiatedHtspVersion()
+        if (htspVer < 25) {
+            throw HtspException("Server HTSP v$htspVer does not support updateAutorecEntry (requires v25+)")
+        }
+        val reply = rpc(
+            "updateAutorecEntry",
+            htsMap {
+                put("id", existing.id)
+                put("enabled", if (enabled) 1 else 0)
+                put("channelId", existing.channelId ?: -1L)
+            },
+        )
+        assertDvrSuccess("updateAutorecEntry", reply)
+    }
+
+    suspend fun deleteAutorecEntry(id: String) {
+        val reply = rpc(
+            "deleteAutorecEntry",
+            htsMap {
+                put("id", id)
+            },
+        )
+        assertDvrSuccess("deleteAutorecEntry", reply)
+    }
+
+    private fun currentNegotiatedHtspVersion(): Int = when (val state = _connectionState.value) {
+        is ConnectionState.Connected -> state.htspVersion
+        is ConnectionState.Syncing -> state.htspVersion
+        else -> CLIENT_HTSP_VERSION
+    }
+
+    private fun buildAutorecRpcPayload(
+        draft: AutorecDraft,
+        isUpdate: Boolean,
+        existingId: String?,
+        htspVersion: Int,
+    ): HtsMap = htsMap {
+        if (existingId != null) {
+            put("id", existingId)
+        }
+        // `title` is required by `htsp_method_addAutorecEntry` even when matching by serieslink
+        put("title", draft.encodedTitlePattern)
+        put("name", draft.effectiveName)
+        put("enabled", if (draft.enabled) 1 else 0)
+        // Always include channelId on update (HTSP v25+ uses -1 = any channel); on HTSP <= 24 omit when null
+        val chId = draft.channelId
+        if (isUpdate || htspVersion > 24) {
+            put("channelId", chId ?: -1L)
+        } else if (chId != null) {
+            put("channelId", chId)
+        }
+        put("daysOfWeek", draft.daysOfWeek)
+        put("start", if (draft.hasTimeWindow) draft.startMin!! else -1)
+        put("startWindow", if (draft.hasTimeWindow) draft.startWindowMin!! else -1)
+        // Upstream `htsp_serierec_convert` reads lowercase `minduration` / `maxduration`
+        put("minduration", draft.minDurationSec.coerceAtLeast(0))
+        put("maxduration", draft.maxDurationSec.coerceAtLeast(0))
+        put("fulltext", if (draft.fulltext) 1 else 0)
+        if (draft.mergetext || isUpdate) {
+            put("mergetext", if (draft.mergetext) 1 else 0)
+        }
+        put("dupDetect", draft.dupDetect.wireValue)
+        put("broadcastType", draft.broadcastType.wireValue)
+        put("priority", draft.priority.wireValue)
+        put("startExtra", draft.startExtraMin.coerceAtLeast(0L))
+        put("stopExtra", draft.stopExtraMin.coerceAtLeast(0L))
+        put("maxCount", draft.maxCount.coerceAtLeast(0))
+        put("retention", draft.retentionDays.coerceAtLeast(0))
+        put("removal", draft.removalDays.coerceAtLeast(0))
+        put("directory", draft.directory.trim())
+        put("comment", draft.comment.trim())
+        val serieslink = draft.serieslinkUri
+        if (serieslink != null) {
+            put("serieslinkUri", serieslink)
+        } else if (isUpdate) {
+            put("serieslinkUri", "")
+        }
+        val cfgName = draft.configName
+        if (!cfgName.isNullOrBlank()) {
+            put("configName", cfgName)
+        }
+    }
+
     private fun assertDvrSuccess(method: String, reply: HtsMap) {
         if (reply.containsKey("success") && (reply.getLong("success") ?: 1L) == 0L) {
             throw HtspException(reply.getString("error") ?: "Tvheadend rejected '$method'")
@@ -548,6 +696,7 @@ class HtspClient(
                     val probed = parseSysTimeReply(reply)
                     lastSysTimeProbe = probed
                     probed.clockOffsetMs?.let { lastClockOffsetMs = it }
+                    probed.zoneId?.let { _serverZoneId.value = it }
                 }
             }
 
@@ -570,6 +719,7 @@ class HtspClient(
             if (connectionGeneration.get() == generation) {
                 lastSysTimeProbe = sysTimeProbe
                 lastClockOffsetMs = clockOffsetMs
+                sysTimeProbe.zoneId?.let { _serverZoneId.value = it }
             }
 
             // Keep state in Syncing until the store has finished applying and publishing the sync batch.
@@ -593,10 +743,12 @@ class HtspClient(
                         delay(heartbeatIntervalMs)
                         val sysTime = session.rpc("getSysTime", htsMap {}, rpcTimeoutMs)
                         val serverSec = sysTime.getLong("time")
+                        val resolvedZone = parseSysTimeZone(sysTime)
                         if (serverSec != null && connectionGeneration.get() == generation) {
                             clockOffsetMs = (serverSec * 1000L) - System.currentTimeMillis()
                             lastClockOffsetMs = clockOffsetMs
-                            lastSysTimeProbe = CachedSysTimeProbe(ProbeOutcome.GRANTED, clockOffsetMs)
+                            resolvedZone?.let { _serverZoneId.value = it }
+                            lastSysTimeProbe = CachedSysTimeProbe(ProbeOutcome.GRANTED, clockOffsetMs, resolvedZone)
                             publishStateIfCurrent(
                                 generation,
                                 ConnectionState.Connected(
@@ -641,6 +793,7 @@ class HtspClient(
     internal data class CachedSysTimeProbe(
         val streamingOutcome: ProbeOutcome,
         val clockOffsetMs: Long?,
+        val zoneId: ZoneId? = null,
     )
 
     private data class DiskSpaceProbe(
@@ -962,7 +1115,7 @@ class HtspClient(
 
         private inline fun mapSysTimeProbe(block: () -> HtsMap): CachedSysTimeProbe = try {
             val sysTime = block()
-            CachedSysTimeProbe(ProbeOutcome.GRANTED, parseSysTimeOffset(sysTime))
+            CachedSysTimeProbe(ProbeOutcome.GRANTED, parseSysTimeOffset(sysTime), parseSysTimeZone(sysTime))
         } catch (e: CancellationException) {
             throw e
         } catch (_: HtspNoAccessException) {
@@ -979,11 +1132,30 @@ class HtspClient(
             if (!error.isNullOrBlank()) {
                 return CachedSysTimeProbe(classifyProbeMessage(error), null)
             }
-            return CachedSysTimeProbe(ProbeOutcome.GRANTED, parseSysTimeOffset(reply))
+            return CachedSysTimeProbe(ProbeOutcome.GRANTED, parseSysTimeOffset(reply), parseSysTimeZone(reply))
         }
 
         private fun parseSysTimeOffset(reply: HtsMap): Long? =
             reply.getLong("time")?.let { (it * 1000L) - System.currentTimeMillis() }
+
+        /**
+         * Resolves Tvheadend's `getSysTime` `gmtoffset` (minutes east of GMT) into a [ZoneId].
+         * When it matches the device's current local offset, keeps [ZoneId.systemDefault] so
+         * DST transitions across a multi-week EPG window remain accurate.
+         */
+        internal fun parseSysTimeZone(reply: HtsMap): ZoneId? {
+            val gmtOffsetMin = reply.getLong("gmtoffset") ?: return null
+            if (gmtOffsetMin !in -18L * 60L..18L * 60L) return null
+            val offsetSec = (gmtOffsetMin * 60L).toInt()
+            val serverOffset = runCatching { ZoneOffset.ofTotalSeconds(offsetSec) }.getOrNull() ?: return null
+            val localZone = ZoneId.systemDefault()
+            val refInstant = reply.getLong("time")?.let(Instant::ofEpochSecond) ?: Instant.now()
+            return if (localZone.rules.getOffset(refInstant) == serverOffset) {
+                localZone
+            } else {
+                serverOffset
+            }
+        }
 
         private fun classifyProbeException(e: Exception): ProbeOutcome =
             classifyProbeMessage(e.message)

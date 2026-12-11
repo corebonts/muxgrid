@@ -189,6 +189,8 @@ import io.github.corebonts.muxgrid.core.designsystem.syncStatusMessage
 import io.github.corebonts.muxgrid.core.model.AppAttribution
 import io.github.corebonts.muxgrid.core.model.AppBuildInfo
 import io.github.corebonts.muxgrid.core.model.AppNotices
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.DvrEntry
 import io.github.corebonts.muxgrid.core.model.DvrState
@@ -285,6 +287,7 @@ internal class TvFocusMemory {
     var guideTarget: TvGuideFocusTarget? = null
     var guideWindowStartEpochSec: Long? = null
     var recordingTarget: TvRecordingFocusTarget? = null
+    var autorecRuleId: String? = null
     var settingsTarget: TvSettingsFocusTarget = TvSettingsFocusTarget.PRIMARY
 }
 
@@ -855,6 +858,10 @@ private fun TvContent(
             )
         }
         TvRoute.MAIN -> {
+            val autorecEntries by repository.autorecEntries.collectAsState()
+            val serverZoneId by repository.serverZoneId.collectAsState()
+            var autorecEditorRequest by remember { mutableStateOf<TvAutorecEditorRequest?>(null) }
+
             LaunchedEffect(activeTab) {
                 if (activeTab != MainTab.GUIDE) {
                     isGuideSearchOpen = false
@@ -889,8 +896,8 @@ private fun TvContent(
                     }
                     MainTab.RECORDINGS -> {
                         val dvrEntries by repository.dvrEntries.collectAsState()
-                        LaunchedEffect(dvrEntries.isNotEmpty()) {
-                            if (dvrEntries.isNotEmpty()) {
+                        LaunchedEffect(dvrEntries.isNotEmpty(), autorecEntries.isNotEmpty()) {
+                            if (dvrEntries.isNotEmpty() || autorecEntries.isNotEmpty()) {
                                 hasDeliveredInitialContentFocus = true
                                 if (!railHasFocus) {
                                     contentFocusRequestNonce++
@@ -908,7 +915,7 @@ private fun TvContent(
                     }
                 }
             }
-            PlatformBackHandler(enabled = !railHasFocus && !isGuideSearchOpen) {
+            PlatformBackHandler(enabled = !railHasFocus && !isGuideSearchOpen && autorecEditorRequest == null) {
                 railFocusRequestNonce++
             }
             val statusDotColor = connectionStatusDotColor(connectionState)
@@ -917,7 +924,7 @@ private fun TvContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown || isGuideSearchOpen) return@onPreviewKeyEvent false
+                        if (keyEvent.type != KeyEventType.KeyDown || isGuideSearchOpen || autorecEditorRequest != null) return@onPreviewKeyEvent false
                         when (platformKeyAction(keyEvent)) {
                             TvKeyAction.TAB_1 -> { activeTab = MainTab.LIVE; true }
                             TvKeyAction.TAB_2 -> { activeTab = MainTab.GUIDE; true }
@@ -968,11 +975,25 @@ private fun TvContent(
                                 Icon(
                                     imageVector = if (isGuideSearchOpen) MuxGridIcons.Close else MuxGridIcons.Search,
                                     contentDescription = muxStringResource(
-                                if (isGuideSearchOpen) MuxGridRes.string.guide_close_search else MuxGridRes.string.guide_search_programs,
-                            ),
+                                        if (isGuideSearchOpen) MuxGridRes.string.guide_close_search else MuxGridRes.string.guide_search_programs,
+                                    ),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
+                        } else if (activeTab == MainTab.RECORDINGS) {
+                            TvFilterChip(
+                                label = muxStringResource(MuxGridRes.string.autorec_new_rule),
+                                selected = false,
+                                leadingIcon = MuxGridIcons.Add,
+                                unselectedContainerColor = MuxGridColors.CardSurface,
+                                unselectedContentColor = MuxGridColors.AccentSoft,
+                                onClick = {
+                                    autorecEditorRequest = TvAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft(),
+                                    )
+                                },
+                            )
                         }
                     }
 
@@ -997,6 +1018,7 @@ private fun TvContent(
                                     favorites = favorites,
                                     nowNextMap = nowNextMap,
                                     dvrEntries = dvrEntries,
+                                    autorecEntries = autorecEntries,
                                     activeRecordingsByChannel = activeRecordingsByChannel,
                                     nowEpochSec = nowEpochSec,
                                     imageLoader = repository.imageLoader,
@@ -1033,6 +1055,7 @@ private fun TvContent(
                                     onRecordEvent = { eventId -> repository.scheduleRecording(eventId) },
                                     onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                     onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
+                                    onOpenAutorecEditor = { autorecEditorRequest = it },
                                 )
                             }
                             MainTab.GUIDE -> {
@@ -1044,6 +1067,7 @@ private fun TvContent(
                                     connectionState = connectionState,
                                     epgByChannel = epgByChannel,
                                     dvrEntries = dvrEntries,
+                                    autorecEntries = autorecEntries,
                                     nowEpochSec = nowEpochSec,
                                     imageLoader = repository.imageLoader,
                                     listState = guideListState,
@@ -1078,16 +1102,21 @@ private fun TvContent(
                                     onScheduleRecording = { eventId -> repository.scheduleRecording(eventId) },
                                     onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                     onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
+                                    onOpenAutorecEditor = { autorecEditorRequest = it },
                                 )
                             }
                             MainTab.RECORDINGS -> {
                                 val dvrEntries by repository.dvrEntries.collectAsState()
+                                val epgByChannel by repository.epgByChannel.collectAsState()
                                 val nowEpochSec = rememberNowEpochSec(offsetMs)
                                 TvRecordingsScreen(
                                     dvrEntries = dvrEntries,
+                                    autorecEntries = autorecEntries,
+                                    epgByChannel = epgByChannel,
                                     channels = channels,
                                     connectionState = connectionState,
                                     nowEpochSec = nowEpochSec,
+                                    serverZoneId = serverZoneId,
                                     imageLoader = repository.imageLoader,
                                     listState = recordingsListState,
                                     shelfStateFor = { key -> recordingShelfStates.getOrPut(key) { LazyListState() } },
@@ -1105,6 +1134,9 @@ private fun TvContent(
                                     onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
                                     onDeleteRecording = { dvrId -> repository.deleteRecording(dvrId) },
                                     onToggleWatched = { dvrId, watched -> repository.markRecordingWatched(dvrId, watched) },
+                                    onOpenAutorecEditor = { autorecEditorRequest = it },
+                                    onToggleAutorecEnabled = { rule, enabled -> repository.setAutorecEnabled(rule, enabled) },
+                                    onDeleteAutorec = { ruleId -> repository.deleteAutorecEntry(ruleId) },
                                 )
                             }
                             MainTab.SETTINGS -> {
@@ -1178,6 +1210,33 @@ private fun TvContent(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .zIndex(1f),
+                )
+            }
+
+            autorecEditorRequest?.let { req ->
+                val editorEpgByChannel by repository.epgByChannel.collectAsState()
+                val editorDvrEntries by repository.dvrEntries.collectAsState()
+                val editorNowEpochSec = rememberNowEpochSec(offsetMs)
+                TvAutorecEditorDialog(
+                    request = req,
+                    channels = channels,
+                    epgByChannel = editorEpgByChannel,
+                    dvrEntries = editorDvrEntries,
+                    nowEpochSec = editorNowEpochSec,
+                    serverZoneId = serverZoneId,
+                    imageLoader = repository.imageLoader,
+                    onLoadDvrConfigs = { repository.getDvrConfigs() },
+                    onSave = { existingId, draft ->
+                        if (existingId != null) {
+                            repository.updateAutorecEntry(existingId, draft)
+                        } else {
+                            repository.addAutorecEntry(draft).map { }
+                        }
+                    },
+                    onDismiss = {
+                        autorecEditorRequest = null
+                        contentFocusRequestNonce++
+                    },
                 )
             }
         }
@@ -1495,6 +1554,7 @@ private fun TvLiveChannelsTab(
     favorites: Set<Long>,
     nowNextMap: Map<Long, NowNextProgram>,
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry> = emptyList(),
     activeRecordingsByChannel: Map<Long, DvrEntry>,
     nowEpochSec: Long,
     imageLoader: ImageLoader,
@@ -1509,6 +1569,7 @@ private fun TvLiveChannelsTab(
     onRecordEvent: suspend (Long) -> Result<Long>,
     onStopRecording: suspend (Long) -> Result<Unit>,
     onCancelRecording: suspend (Long) -> Result<Unit>,
+    onOpenAutorecEditor: (TvAutorecEditorRequest) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val dvrIndex = remember(dvrEntries) { DvrLookupIndex(dvrEntries) }
@@ -1896,6 +1957,55 @@ private fun TvLiveChannelsTab(
                             Icon(MuxGridIcons.Record, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(muxStringResource(MuxGridRes.string.recordings_record_now), maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    val owningRule = (activeRecording?.autorecId ?: linkedNowDvr?.autorecId)?.let { ruleId ->
+                        autorecEntries.firstOrNull { it.id == ruleId }
+                    }
+                    if (owningRule != null) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionChannelId = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = owningRule.id,
+                                        initialDraft = owningRule.toDraft(),
+                                        sourceEventStartEpochSec = nowEvent?.startEpochSec,
+                                        availableSerieslinkUri = owningRule.serieslinkUri ?: nowEvent?.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_manage_rule), maxLines = 1, softWrap = false)
+                        }
+                    } else if (nowEvent != null && nowEvent.title.isNotBlank()) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionChannelId = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromEpgEvent(nowEvent),
+                                        sourceEventStartEpochSec = nowEvent.startEpochSec,
+                                        availableSerieslinkUri = nowEvent.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_auto_record), maxLines = 1, softWrap = false)
                         }
                     }
 

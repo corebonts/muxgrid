@@ -127,6 +127,8 @@ import io.github.corebonts.muxgrid.core.designsystem.rememberTimelineScrollState
 import io.github.corebonts.muxgrid.core.designsystem.scrollItemIntoViewport
 import io.github.corebonts.muxgrid.core.designsystem.searchEpgEvents
 import io.github.corebonts.muxgrid.core.designsystem.timelineStickyTextOffset
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.DvrEntry
@@ -146,6 +148,7 @@ internal fun MobileGuideScreen(
     channels: List<Channel>,
     epgByChannel: Map<Long, List<EpgEvent>>,
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry>,
     nowEpochSec: Long,
     imageLoader: ImageLoader,
     initialSelectedChannelId: Long?,
@@ -155,6 +158,7 @@ internal fun MobileGuideScreen(
     onScheduleRecording: suspend (Long) -> Result<Long>,
     onStopRecording: suspend (Long) -> Result<Unit>,
     onCancelRecording: suspend (Long) -> Result<Unit>,
+    onOpenAutorecEditor: (MobileAutorecEditorRequest) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val activeZone = remember { ZoneId.systemDefault() }
@@ -782,6 +786,48 @@ internal fun MobileGuideScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                    }
+
+                    val owningRule = linkedDvr?.autorecId?.let { ruleId ->
+                        autorecEntries.firstOrNull { it.id == ruleId }
+                    }
+                    if (owningRule != null) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_manage_rule),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            contentColor = MuxGridColors.AccentSoft,
+                            enabled = !actionBusy,
+                            onClick = {
+                                selectedEventKey = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = owningRule.id,
+                                        initialDraft = owningRule.toDraft(),
+                                        sourceEventStartEpochSec = detailEvent.startEpochSec,
+                                        availableSerieslinkUri = owningRule.serieslinkUri ?: detailEvent.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (detailEvent.title.isNotBlank()) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_auto_record),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            enabled = !actionBusy,
+                            onClick = {
+                                selectedEventKey = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromEpgEvent(detailEvent),
+                                        sourceEventStartEpochSec = detailEvent.startEpochSec,
+                                        availableSerieslinkUri = detailEvent.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 },
             )

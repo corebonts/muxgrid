@@ -122,6 +122,8 @@ import io.github.corebonts.muxgrid.core.designsystem.rememberTimelineScrollState
 import io.github.corebonts.muxgrid.core.designsystem.scrollItemIntoViewport
 import io.github.corebonts.muxgrid.core.designsystem.searchEpgEvents
 import io.github.corebonts.muxgrid.core.designsystem.timelineStickyTextOffset
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.DvrEntry
@@ -142,6 +144,7 @@ internal fun TvGuideScreen(
     connectionState: ConnectionState = ConnectionState.Disconnected,
     epgByChannel: Map<Long, List<EpgEvent>>,
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry> = emptyList(),
     nowEpochSec: Long,
     imageLoader: ImageLoader,
     listState: LazyListState = rememberLazyListState(),
@@ -156,6 +159,7 @@ internal fun TvGuideScreen(
     onScheduleRecording: suspend (Long) -> Result<Long>,
     onStopRecording: suspend (Long) -> Result<Unit>,
     onCancelRecording: suspend (Long) -> Result<Unit>,
+    onOpenAutorecEditor: (TvAutorecEditorRequest) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -1270,6 +1274,55 @@ internal fun TvGuideScreen(
                                     softWrap = false,
                                 )
                             }
+                        }
+                    }
+
+                    val owningRule = linkedDvr?.autorecId?.let { ruleId ->
+                        autorecEntries.firstOrNull { it.id == ruleId }
+                    }
+                    if (owningRule != null) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionEventKey = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = owningRule.id,
+                                        initialDraft = owningRule.toDraft(),
+                                        sourceEventStartEpochSec = ev.startEpochSec,
+                                        availableSerieslinkUri = owningRule.serieslinkUri ?: ev.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_manage_rule), maxLines = 1, softWrap = false)
+                        }
+                    } else if (ev.title.isNotBlank()) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionEventKey = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromEpgEvent(ev),
+                                        sourceEventStartEpochSec = ev.startEpochSec,
+                                        availableSerieslinkUri = ev.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_auto_record), maxLines = 1, softWrap = false)
                         }
                     }
 

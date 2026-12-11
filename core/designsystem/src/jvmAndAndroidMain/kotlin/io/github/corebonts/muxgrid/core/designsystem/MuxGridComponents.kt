@@ -1662,6 +1662,7 @@ enum class DvrConfirmKind {
     ABORT_RECORDING,
     CANCEL_TIMER,
     DELETE_RECORDING,
+    DELETE_AUTOREC,
 }
 
 data class DvrConfirmSpec(
@@ -1708,6 +1709,13 @@ fun dvrConfirmSpecRes(kind: DvrConfirmKind): DvrConfirmSpecRes = when (kind) {
         confirmLabelRes = MuxGridRes.string.recordings_delete_recording,
         isDestructive = true,
         failureFallbackRes = MuxGridRes.string.recordings_confirm_delete_failed,
+    )
+    DvrConfirmKind.DELETE_AUTOREC -> DvrConfirmSpecRes(
+        titleRes = MuxGridRes.string.autorec_confirm_delete_title,
+        messageRes = MuxGridRes.string.autorec_confirm_delete_message,
+        confirmLabelRes = MuxGridRes.string.autorec_delete_rule,
+        isDestructive = true,
+        failureFallbackRes = MuxGridRes.string.autorec_error_delete_failed,
     )
 }
 

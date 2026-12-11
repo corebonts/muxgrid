@@ -5,11 +5,14 @@ import io.github.corebonts.muxgrid.core.htsp.HtspClient
 import io.github.corebonts.muxgrid.core.htsp.HtspNoAccessException
 import io.github.corebonts.muxgrid.core.htsp.HtspPushEvent
 import io.github.corebonts.muxgrid.core.htsp.HtspVfsClient
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.BackgroundPlaybackMode
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ChannelTag
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.ConnectionTestResult
+import io.github.corebonts.muxgrid.core.model.DvrConfigInfo
 import io.github.corebonts.muxgrid.core.model.DvrEntry
 import io.github.corebonts.muxgrid.core.model.DvrState
 import io.github.corebonts.muxgrid.core.model.EpgEvent
@@ -26,6 +29,7 @@ import io.github.corebonts.muxgrid.core.model.StreamTicket
 import io.github.corebonts.muxgrid.core.model.SubtitlePreference
 import io.github.corebonts.muxgrid.core.model.ThemeMode
 import io.github.corebonts.muxgrid.core.model.TimeshiftWindow
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -83,6 +87,8 @@ class TvheadendRepository(
     val nowNextByChannel: StateFlow<Map<Long, NowNextProgram>> = store.nowNextByChannel
     val epgByChannel: StateFlow<Map<Long, List<EpgEvent>>> = store.epgByChannel
     val dvrEntries: StateFlow<Map<Long, DvrEntry>> = _dvrEntries.asStateFlow()
+    val autorecEntries: StateFlow<List<AutorecEntry>> = store.autorecEntries
+    val serverZoneId: StateFlow<ZoneId> = htspClient.serverZoneId
 
     val serverProfile: StateFlow<ServerProfile?> = settings.serverProfile
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -451,6 +457,26 @@ class TvheadendRepository(
     suspend fun deleteRecording(dvrId: Long): Result<Unit> = runCatchingSuspend {
         htspClient.deleteDvrEntry(dvrId)
         settings.removeLocalDvrProgress(dvrId)
+    }
+
+    suspend fun getDvrConfigs(): Result<List<DvrConfigInfo>> = runCatchingSuspend {
+        htspClient.getDvrConfigs()
+    }
+
+    suspend fun addAutorecEntry(draft: AutorecDraft): Result<String> = runCatchingSuspend {
+        htspClient.addAutorecEntry(draft)
+    }
+
+    suspend fun updateAutorecEntry(id: String, draft: AutorecDraft): Result<Unit> = runCatchingSuspend {
+        htspClient.updateAutorecEntry(id, draft)
+    }
+
+    suspend fun setAutorecEnabled(entry: AutorecEntry, enabled: Boolean): Result<Unit> = runCatchingSuspend {
+        htspClient.setAutorecEnabled(entry, enabled)
+    }
+
+    suspend fun deleteAutorecEntry(id: String): Result<Unit> = runCatchingSuspend {
+        htspClient.deleteAutorecEntry(id)
     }
 
     suspend fun markRecordingWatched(dvrId: Long, watched: Boolean): Result<Unit> = runCatchingSuspend {

@@ -79,24 +79,32 @@ import io.github.corebonts.muxgrid.core.designsystem.formatProgramModalMeta
 import io.github.corebonts.muxgrid.core.designsystem.groupCompletedDvrEntries
 import io.github.corebonts.muxgrid.core.designsystem.resolveModalSubtitleAndDescription
 import io.github.corebonts.muxgrid.core.designsystem.syncStatusMessage
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.DvrEntry
 import io.github.corebonts.muxgrid.core.model.DvrState
+import io.github.corebonts.muxgrid.core.model.EpgEvent
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 private enum class RecordingsFilter(@StringRes val labelRes: Int) {
     ALL(DesignR.string.recordings_tab_all),
     COMPLETED(DesignR.string.recordings_tab_completed),
     SCHEDULED(DesignR.string.recordings_tab_scheduled),
+    RULES(DesignR.string.recordings_tab_rules),
 }
 
 @Composable
 internal fun MobileRecordingsScreen(
     connectionState: ConnectionState,
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry>,
+    epgByChannel: Map<Long, List<EpgEvent>>,
     channels: List<Channel>,
     nowEpochSec: Long,
+    serverZoneId: ZoneId,
     imageLoader: ImageLoader,
     bottomContentPadding: Dp = 84.dp,
     onWatchLiveChannel: (Channel) -> Unit,
@@ -105,6 +113,9 @@ internal fun MobileRecordingsScreen(
     onCancelRecording: suspend (Long) -> Result<Unit>,
     onDeleteRecording: suspend (Long) -> Result<Unit>,
     onToggleWatched: suspend (Long, Boolean) -> Result<Unit>,
+    onOpenAutorecEditor: (MobileAutorecEditorRequest) -> Unit,
+    onToggleAutorecEnabled: suspend (AutorecEntry, Boolean) -> Result<Unit>,
+    onDeleteAutorec: suspend (String) -> Result<Unit>,
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
@@ -113,12 +124,26 @@ internal fun MobileRecordingsScreen(
     )
     var expandedGroupKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionEntryId by remember { mutableStateOf<Long?>(null) }
+    var actionRuleId by remember { mutableStateOf<String?>(null) }
     var pendingConfirm by remember { mutableStateOf<Pair<DvrConfirmKind, DvrEntry>?>(null) }
+    var pendingDeleteRule by remember { mutableStateOf<AutorecEntry?>(null) }
+    var togglingRuleIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var sheetBusy by remember { mutableStateOf(false) }
     var sheetError by remember { mutableStateOf<String?>(null) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
     val channelById = remember(channels) { channels.associateBy { it.id } }
+    val autorecById = remember(autorecEntries) { autorecEntries.associateBy { it.id } }
+    val scheduledCountByRule = remember(dvrEntries) {
+        val counts = HashMap<String, Int>()
+        for (entry in dvrEntries.values) {
+            val ruleId = entry.autorecId ?: continue
+            if (entry.state == DvrState.SCHEDULED || entry.state == DvrState.RECORDING) {
+                counts[ruleId] = (counts[ruleId] ?: 0) + 1
+            }
+        }
+        counts
+    }
     val allList = remember(dvrEntries) { dvrEntries.values.toList() }
 
     val recordingNow = remember(allList) {
@@ -137,12 +162,42 @@ internal fun MobileRecordingsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Underline filter tabs matching Live & Guide
-        BroadcastPagerTabRow(
-            tabs = RecordingsFilter.entries,
-            pagerState = pagerState,
-            labelFor = { stringResource(it.labelRes) },
-        )
+        // Underline filter tabs matching Live & Guide + compact '+' button for New Rule
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(MobileTopBarHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BroadcastPagerTabRow(
+                tabs = RecordingsFilter.entries,
+                pagerState = pagerState,
+                labelFor = { stringResource(it.labelRes) },
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .size(36.dp)
+                    .clip(MuxGridShapes.Sm)
+                    .clickable {
+                        onOpenAutorecEditor(
+                            MobileAutorecEditorRequest(
+                                existingId = null,
+                                initialDraft = AutorecDraft(),
+                            ),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MuxGridIcons.Add,
+                    contentDescription = stringResource(DesignR.string.autorec_new_rule),
+                    tint = MuxGridColors.AccentSoft,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         MuxGridDivider()
 
         actionFeedback?.let { msg ->
@@ -154,6 +209,8 @@ internal fun MobileRecordingsScreen(
             )
         }
 
+        val toggleFailedMsg = stringResource(DesignR.string.autorec_error_toggle_failed)
+
         HorizontalPager(
             state = pagerState,
             key = { page -> RecordingsFilter.entries[page].name },
@@ -161,6 +218,88 @@ internal fun MobileRecordingsScreen(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val filter = RecordingsFilter.entries[page]
+            if (filter == RecordingsFilter.RULES) {
+                if (autorecEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = MuxGridIcons.Repeat,
+                                contentDescription = null,
+                                tint = MuxGridColors.TextMuted,
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.autorec_empty),
+                                style = MuxGridType.Title,
+                                fontSize = 16.sp,
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.autorec_empty_hint),
+                                style = MuxGridType.CardSubtitle,
+                                color = MuxGridColors.TextMuted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            MuxGridPrimaryActionButton(
+                                text = stringResource(DesignR.string.autorec_create_rule),
+                                leadingIcon = MuxGridIcons.Add,
+                                onClick = {
+                                    onOpenAutorecEditor(
+                                        MobileAutorecEditorRequest(
+                                            existingId = null,
+                                            initialDraft = AutorecDraft(),
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding),
+                    ) {
+                        items(autorecEntries, key = { "rule_${it.id}" }) { rule ->
+                            MobileAutorecRuleRow(
+                                entry = rule,
+                                channel = rule.channelId?.let { channelById[it] },
+                                scheduledCount = scheduledCountByRule[rule.id] ?: 0,
+                                busy = rule.id in togglingRuleIds,
+                                imageLoader = imageLoader,
+                                onClick = {
+                                    sheetError = null
+                                    actionRuleId = rule.id
+                                },
+                                onToggleEnabled = { nextEnabled ->
+                                    scope.launch {
+                                        togglingRuleIds = togglingRuleIds + rule.id
+                                        actionFeedback = null
+                                        try {
+                                            onToggleAutorecEnabled(rule, nextEnabled)
+                                                .onFailure { err ->
+                                                    actionFeedback = err.message ?: toggleFailedMsg
+                                                }
+                                        } finally {
+                                            togglingRuleIds = togglingRuleIds - rule.id
+                                        }
+                                    }
+                                },
+                            )
+                            MuxGridDivider(modifier = Modifier.padding(start = 72.dp, end = 16.dp))
+                        }
+                    }
+                }
+                return@HorizontalPager
+            }
+
             val showRecordingNow = recordingNow.isNotEmpty() && filter != RecordingsFilter.COMPLETED
             val showCompleted = completedGroups.isNotEmpty() && filter != RecordingsFilter.SCHEDULED
             val showScheduled = scheduled.isNotEmpty() && filter != RecordingsFilter.COMPLETED
@@ -432,6 +571,14 @@ internal fun MobileRecordingsScreen(
                         )
                     }
 
+                    val owningRule = entry.autorecId?.let { autorecById[it] }
+                    if (owningRule != null) {
+                        AutorecStatusPill(
+                            label = stringResource(DesignR.string.autorec_managed_by, owningRule.displayName),
+                            color = MuxGridColors.AccentSoft,
+                        )
+                    }
+
                     if (!entry.error.isNullOrBlank()) {
                         Text(
                             text = entry.error!!,
@@ -612,9 +759,124 @@ internal fun MobileRecordingsScreen(
                             )
                         }
                     }
+
+                    val owningRuleForAction = entry.autorecId?.let { autorecById[it] }
+                    if (owningRuleForAction != null) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_manage_rule),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            contentColor = MuxGridColors.AccentSoft,
+                            enabled = !sheetBusy,
+                            onClick = {
+                                actionEntryId = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = owningRuleForAction.id,
+                                        initialDraft = owningRuleForAction.toDraft(),
+                                        availableSerieslinkUri = owningRuleForAction.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (entry.title.isNotBlank()) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_auto_record),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            enabled = !sheetBusy,
+                            onClick = {
+                                actionEntryId = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromDvrEntry(entry),
+                                        sourceEventStartEpochSec = entry.startEpochSec.takeIf { it > 0L },
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 },
             )
         }
+    }
+
+    val actionRule = actionRuleId?.let { autorecById[it] }
+    actionRule?.let { rule ->
+        val toggleErrorMsg = stringResource(DesignR.string.autorec_error_toggle_failed)
+        MobileAutorecDetailSheet(
+            entry = rule,
+            channels = channels,
+            epgByChannel = epgByChannel,
+            dvrEntries = dvrEntries,
+            nowEpochSec = nowEpochSec,
+            serverZoneId = serverZoneId,
+            imageLoader = imageLoader,
+            busy = sheetBusy,
+            errorText = sheetError,
+            onDismiss = { actionRuleId = null },
+            onEdit = {
+                actionRuleId = null
+                onOpenAutorecEditor(
+                    MobileAutorecEditorRequest(
+                        existingId = rule.id,
+                        initialDraft = rule.toDraft(),
+                        availableSerieslinkUri = rule.serieslinkUri,
+                    ),
+                )
+            },
+            onToggleEnabled = {
+                scope.launch {
+                    sheetBusy = true
+                    sheetError = null
+                    try {
+                        onToggleAutorecEnabled(rule, !rule.enabled)
+                            .onFailure { sheetError = it.message ?: toggleErrorMsg }
+                    } finally {
+                        sheetBusy = false
+                    }
+                }
+            },
+            onDelete = {
+                pendingDeleteRule = rule
+            },
+        )
+    }
+
+    pendingDeleteRule?.let { rule ->
+        val spec = dvrConfirmSpec(DvrConfirmKind.DELETE_AUTOREC, rule.displayName)
+        MuxGridConfirmDialog(
+            title = spec.title,
+            message = spec.message,
+            confirmLabel = spec.confirmLabel,
+            isDestructive = spec.isDestructive,
+            enabled = !sheetBusy,
+            onDismiss = { pendingDeleteRule = null },
+            onConfirm = {
+                val targetId = rule.id
+                pendingDeleteRule = null
+                scope.launch {
+                    sheetBusy = true
+                    sheetError = null
+                    actionFeedback = null
+                    try {
+                        onDeleteAutorec(targetId)
+                            .onSuccess { actionRuleId = null }
+                            .onFailure { err ->
+                                val msg = err.message ?: spec.failureFallbackMessage
+                                if (actionRuleId != null) {
+                                    sheetError = msg
+                                } else {
+                                    actionFeedback = msg
+                                }
+                            }
+                    } finally {
+                        sheetBusy = false
+                    }
+                }
+            },
+        )
     }
 
     pendingConfirm?.let { (kind, entry) ->
@@ -638,6 +900,7 @@ internal fun MobileRecordingsScreen(
                             DvrConfirmKind.STOP_AND_SAVE -> onStopRecording(targetId)
                             DvrConfirmKind.ABORT_RECORDING, DvrConfirmKind.CANCEL_TIMER -> onCancelRecording(targetId)
                             DvrConfirmKind.DELETE_RECORDING -> onDeleteRecording(targetId)
+                            DvrConfirmKind.DELETE_AUTOREC -> Result.success(Unit)
                         }
                         result
                             .onSuccess { actionEntryId = null }

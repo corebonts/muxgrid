@@ -162,6 +162,8 @@ import io.github.corebonts.muxgrid.core.designsystem.serverHeadline
 import io.github.corebonts.muxgrid.core.model.AppAttribution
 import io.github.corebonts.muxgrid.core.model.AppBuildInfo
 import io.github.corebonts.muxgrid.core.model.AppNotices
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.BackgroundPlaybackMode
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ConnectionState
@@ -296,6 +298,10 @@ fun MobileRoot(
             )
         }
         MobileRoute.MAIN -> {
+            val autorecEntries by repository.autorecEntries.collectAsState()
+            val serverZoneId by repository.serverZoneId.collectAsState()
+            var autorecEditorRequest by remember { mutableStateOf<MobileAutorecEditorRequest?>(null) }
+
             BackHandler(enabled = activeTab != currentStartScreen.tab) {
                 activeTab = currentStartScreen.tab
             }
@@ -343,6 +349,7 @@ fun MobileRoot(
                                 favorites = favorites,
                                 nowNextMap = nowNextMap,
                                 dvrEntries = dvrEntries,
+                                autorecEntries = autorecEntries,
                                 activeRecordingsByChannel = activeRecordingsByChannel,
                                 nowEpochSec = nowEpochSec,
                                 imageLoader = repository.imageLoader,
@@ -367,6 +374,7 @@ fun MobileRoot(
                                 onRecordEvent = { eventId -> repository.scheduleRecording(eventId) },
                                 onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                 onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
+                                onOpenAutorecEditor = { autorecEditorRequest = it },
                             )
                         }
                         MainTab.GUIDE -> {
@@ -376,6 +384,7 @@ fun MobileRoot(
                                 channels = channels,
                                 epgByChannel = epgByChannel,
                                 dvrEntries = dvrEntries,
+                                autorecEntries = autorecEntries,
                                 nowEpochSec = nowEpochSec,
                                 imageLoader = repository.imageLoader,
                                 initialSelectedChannelId = guideChannelId,
@@ -391,6 +400,7 @@ fun MobileRoot(
                                 onScheduleRecording = { eventId -> repository.scheduleRecording(eventId) },
                                 onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                 onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
+                                onOpenAutorecEditor = { autorecEditorRequest = it },
                             )
                         }
                         MainTab.RECORDINGS -> {
@@ -398,8 +408,11 @@ fun MobileRoot(
                             MobileRecordingsScreen(
                                 connectionState = connectionState,
                                 dvrEntries = dvrEntries,
+                                autorecEntries = autorecEntries,
+                                epgByChannel = epgByChannel,
                                 channels = channels,
                                 nowEpochSec = nowEpochSec,
+                                serverZoneId = serverZoneId,
                                 imageLoader = repository.imageLoader,
                                 bottomContentPadding = bottomPad,
                                 onWatchLiveChannel = { channel ->
@@ -414,6 +427,9 @@ fun MobileRoot(
                                 onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
                                 onDeleteRecording = { dvrId -> repository.deleteRecording(dvrId) },
                                 onToggleWatched = { dvrId, watched -> repository.markRecordingWatched(dvrId, watched) },
+                                onOpenAutorecEditor = { autorecEditorRequest = it },
+                                onToggleAutorecEnabled = { rule, enabled -> repository.setAutorecEnabled(rule, enabled) },
+                                onDeleteAutorec = { ruleId -> repository.deleteAutorecEntry(ruleId) },
                             )
                         }
                         MainTab.SETTINGS -> {
@@ -470,6 +486,28 @@ fun MobileRoot(
                         }
                     }
                 }
+            }
+
+            autorecEditorRequest?.let { req ->
+                val editorNowEpochSec = rememberNowEpochSec(offsetMs)
+                MobileAutorecEditorSheet(
+                    request = req,
+                    channels = channels,
+                    epgByChannel = epgByChannel,
+                    dvrEntries = dvrEntries,
+                    nowEpochSec = editorNowEpochSec,
+                    serverZoneId = serverZoneId,
+                    imageLoader = repository.imageLoader,
+                    onLoadDvrConfigs = { repository.getDvrConfigs() },
+                    onSave = { existingId, draft ->
+                        if (existingId != null) {
+                            repository.updateAutorecEntry(existingId, draft)
+                        } else {
+                            repository.addAutorecEntry(draft).map { }
+                        }
+                    },
+                    onDismiss = { autorecEditorRequest = null },
+                )
             }
         }
         MobileRoute.PLAYER -> {
@@ -1054,6 +1092,7 @@ private fun MobileLiveChannelsTab(
     favorites: Set<Long>,
     nowNextMap: Map<Long, NowNextProgram>,
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry>,
     activeRecordingsByChannel: Map<Long, DvrEntry>,
     nowEpochSec: Long,
     imageLoader: ImageLoader,
@@ -1067,6 +1106,7 @@ private fun MobileLiveChannelsTab(
     onRecordEvent: suspend (Long) -> Result<Long>,
     onStopRecording: suspend (Long) -> Result<Unit>,
     onCancelRecording: suspend (Long) -> Result<Unit>,
+    onOpenAutorecEditor: (MobileAutorecEditorRequest) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val dvrIndex = remember(dvrEntries) { DvrLookupIndex(dvrEntries) }
@@ -1322,6 +1362,47 @@ private fun MobileLiveChannelsTab(
                                         actionBusy = false
                                     }
                                 }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    val owningRule = (activeRecording?.autorecId ?: linkedNowDvr?.autorecId)?.let { ruleId ->
+                        autorecEntries.firstOrNull { it.id == ruleId }
+                    }
+                    if (owningRule != null) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_manage_rule),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            contentColor = MuxGridColors.AccentSoft,
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionChannelId = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = owningRule.id,
+                                        initialDraft = owningRule.toDraft(),
+                                        sourceEventStartEpochSec = nowEvent?.startEpochSec,
+                                        availableSerieslinkUri = owningRule.serieslinkUri ?: nowEvent?.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (nowEvent != null && nowEvent.title.isNotBlank()) {
+                        MuxGridSecondaryButton(
+                            text = stringResource(DesignR.string.autorec_action_auto_record),
+                            leadingIcon = MuxGridIcons.Repeat,
+                            enabled = !actionBusy,
+                            onClick = {
+                                actionChannelId = null
+                                onOpenAutorecEditor(
+                                    MobileAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromEpgEvent(nowEvent),
+                                        sourceEventStartEpochSec = nowEvent.startEpochSec,
+                                        availableSerieslinkUri = nowEvent.serieslinkUri,
+                                    ),
+                                )
                             },
                             modifier = Modifier.fillMaxWidth(),
                         )

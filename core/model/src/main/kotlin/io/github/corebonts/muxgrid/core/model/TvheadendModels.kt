@@ -34,6 +34,11 @@ data class EpgEvent(
     val description: String? = null,
     val nextEventId: Long? = null,
     val dvrId: Long? = null,
+    val serieslinkUri: String? = null,
+    val isNew: Boolean = false,
+    val isRepeat: Boolean = false,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
 ) {
     fun progressFraction(nowEpochSec: Long): Float {
         val duration = (stopEpochSec - startEpochSec).coerceAtLeast(1L)
@@ -90,6 +95,8 @@ data class DvrEntry(
     val dataSize: Long = 0L,
     val playPositionSec: Long = 0L,
     val playCount: Int = 0,
+    val autorecId: String? = null,
+    val eventId: Long? = null,
 ) {
     val durationSec: Long
         get() = (stopEpochSec - startEpochSec).coerceAtLeast(0L)

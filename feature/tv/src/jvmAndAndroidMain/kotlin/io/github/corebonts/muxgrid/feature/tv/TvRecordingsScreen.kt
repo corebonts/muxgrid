@@ -79,19 +79,26 @@ import io.github.corebonts.muxgrid.core.designsystem.formatFileSize
 import io.github.corebonts.muxgrid.core.designsystem.formatProgramModalMeta
 import io.github.corebonts.muxgrid.core.designsystem.resolveModalSubtitleAndDescription
 import io.github.corebonts.muxgrid.core.designsystem.syncStatusMessage
+import io.github.corebonts.muxgrid.core.model.AutorecDraft
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ConnectionState
 import io.github.corebonts.muxgrid.core.model.DvrEntry
 import io.github.corebonts.muxgrid.core.model.DvrState
+import io.github.corebonts.muxgrid.core.model.EpgEvent
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun TvRecordingsScreen(
     dvrEntries: Map<Long, DvrEntry>,
+    autorecEntries: List<AutorecEntry>,
+    epgByChannel: Map<Long, List<EpgEvent>>,
     channels: List<Channel>,
     connectionState: ConnectionState = ConnectionState.Disconnected,
     nowEpochSec: Long,
+    serverZoneId: ZoneId,
     imageLoader: ImageLoader,
     listState: LazyListState = rememberLazyListState(),
     shelfStateFor: (String) -> LazyListState = { LazyListState() },
@@ -103,9 +110,23 @@ internal fun TvRecordingsScreen(
     onCancelRecording: suspend (Long) -> Result<Unit>,
     onDeleteRecording: suspend (Long) -> Result<Unit>,
     onToggleWatched: suspend (Long, Boolean) -> Result<Unit>,
+    onOpenAutorecEditor: (TvAutorecEditorRequest) -> Unit,
+    onToggleAutorecEnabled: suspend (AutorecEntry, Boolean) -> Result<Unit>,
+    onDeleteAutorec: suspend (String) -> Result<Unit>,
 ) {
     val scope = rememberCoroutineScope()
     val channelById = remember(channels) { channels.associateBy { it.id } }
+    val autorecById = remember(autorecEntries) { autorecEntries.associateBy { it.id } }
+    val scheduledCountByRule = remember(dvrEntries) {
+        val counts = HashMap<String, Int>()
+        for (entry in dvrEntries.values) {
+            val ruleId = entry.autorecId ?: continue
+            if (entry.state == DvrState.SCHEDULED || entry.state == DvrState.RECORDING) {
+                counts[ruleId] = (counts[ruleId] ?: 0) + 1
+            }
+        }
+        counts
+    }
     val allEntries = remember(dvrEntries) { dvrEntries.values.toList() }
 
     val recordingNow = remember(allEntries) {
@@ -126,6 +147,7 @@ internal fun TvRecordingsScreen(
     val continueHeader = muxStringResource(MuxGridRes.string.recordings_shelf_continue_watching)
     val allRecsHeader = muxStringResource(MuxGridRes.string.recordings_shelf_all_recordings)
     val scheduledHeader = muxStringResource(MuxGridRes.string.recordings_shelf_scheduled_timers)
+    val autorecHeader = muxStringResource(MuxGridRes.string.recordings_shelf_autorec_rules)
     val shelves = remember(recordingNow, continueWatching, completed, scheduled, recNowHeader, continueHeader, allRecsHeader, scheduledHeader) {
         buildList {
             if (recordingNow.isNotEmpty()) add(Triple("tv_rec_now", recNowHeader, recordingNow))
@@ -136,15 +158,18 @@ internal fun TvRecordingsScreen(
     }
 
     var selectedEntryId by remember { mutableStateOf<Long?>(null) }
+    var selectedRuleId by remember { mutableStateOf<String?>(null) }
     var wasDialogOpen by remember { mutableStateOf(false) }
     var pendingConfirm by remember { mutableStateOf<Pair<DvrConfirmKind, DvrEntry>?>(null) }
+    var pendingDeleteRule by remember { mutableStateOf<AutorecEntry?>(null) }
     var actionBusy by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var localFocusRestoreNonce by remember { mutableIntStateOf(0) }
     val cardFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val emptyCreateFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(selectedEntryId) {
-        val isOpen = selectedEntryId != null
+    LaunchedEffect(selectedEntryId, selectedRuleId) {
+        val isOpen = selectedEntryId != null || selectedRuleId != null
         if (!isOpen && wasDialogOpen) {
             localFocusRestoreNonce++
         }
@@ -177,7 +202,49 @@ internal fun TvRecordingsScreen(
 
     LaunchedEffect(focusRequestNonce, localFocusRestoreNonce) {
         if (focusRequestNonce == 0 && localFocusRestoreNonce == 0) return@LaunchedEffect
-        val target = resolveTarget() ?: return@LaunchedEffect
+        if (shelves.isEmpty() && autorecEntries.isEmpty()) {
+            withFrameNanos { }
+            runCatching { emptyCreateFocusRequester.requestFocus() }
+            return@LaunchedEffect
+        }
+        val lastRuleId = focusMemory.autorecRuleId
+        if (lastRuleId != null && autorecEntries.isNotEmpty()) {
+            val ruleIdx = autorecEntries.indexOfFirst { it.id == lastRuleId }.takeIf { it >= 0 } ?: 0
+            val ruleShelfIdx = shelves.size
+            val ruleId = autorecEntries[ruleIdx].id
+            val focusKey = "${TV_AUTOREC_SHELF_KEY}_$ruleId"
+            val isShelfVisible = listState.layoutInfo.visibleItemsInfo.any { it.key == TV_AUTOREC_SHELF_KEY }
+            if (!isShelfVisible) {
+                runCatching { listState.scrollToItem(ruleShelfIdx) }
+                withFrameNanos { }
+            }
+            val rowState = shelfStateFor(TV_AUTOREC_SHELF_KEY)
+            if (rowState.layoutInfo.visibleItemsInfo.none { it.key == ruleId }) {
+                runCatching { rowState.scrollToItem(ruleIdx) }
+            }
+            repeat(2) {
+                withFrameNanos { }
+                val requester = cardFocusRequesters[focusKey]
+                if (requester != null && runCatching { requester.requestFocus() }.isSuccess) {
+                    return@LaunchedEffect
+                }
+            }
+        }
+
+        val target = resolveTarget()
+        if (target == null) {
+            if (autorecEntries.isNotEmpty()) {
+                val firstRule = autorecEntries.first()
+                repeat(2) {
+                    withFrameNanos { }
+                    val req = cardFocusRequesters["${TV_AUTOREC_SHELF_KEY}_${firstRule.id}"]
+                    if (req != null && runCatching { req.requestFocus() }.isSuccess) {
+                        return@LaunchedEffect
+                    }
+                }
+            }
+            return@LaunchedEffect
+        }
         val (shelfIdx, shelfKey, entryIdx) = target
         val targetEntry = shelves.getOrNull(shelfIdx)?.third?.getOrNull(entryIdx) ?: return@LaunchedEffect
         val focusKey = "${shelfKey}_${targetEntry.id}"
@@ -208,17 +275,47 @@ internal fun TvRecordingsScreen(
         }
     }
 
-    if (shelves.isEmpty()) {
+    if (shelves.isEmpty() && autorecEntries.isEmpty()) {
         val (emptyText, showSpinner) = syncStatusMessage(
             connectionState = connectionState,
             emptyLabel = muxStringResource(MuxGridRes.string.recordings_empty),
         )
-        MuxGridSyncingState(
-            message = emptyText,
-            showSpinner = showSpinner,
-            isTv = true,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                MuxGridSyncingState(
+                    message = emptyText,
+                    showSpinner = showSpinner,
+                    isTv = true,
+                )
+                if (!showSpinner) {
+                    Button(
+                        onClick = {
+                            onOpenAutorecEditor(
+                                TvAutorecEditorRequest(
+                                    existingId = null,
+                                    initialDraft = AutorecDraft(),
+                                ),
+                            )
+                        },
+                        modifier = Modifier.focusRequester(emptyCreateFocusRequester),
+                        shape = tvButtonShape(),
+                        colors = tvPrimaryButtonColors(),
+                    ) {
+                        Icon(MuxGridIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = muxStringResource(MuxGridRes.string.autorec_create_rule),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
         return
     }
 
@@ -240,12 +337,35 @@ internal fun TvRecordingsScreen(
                     imageLoader = imageLoader,
                     cardFocusRequesters = cardFocusRequesters,
                     onFocusEntry = { entry ->
+                        focusMemory.autorecRuleId = null
                         focusMemory.recordingTarget = TvRecordingFocusTarget(shelfKey, entry.id)
                     },
                     onClickEntry = { entry ->
+                        focusMemory.autorecRuleId = null
                         focusMemory.recordingTarget = TvRecordingFocusTarget(shelfKey, entry.id)
                         actionError = null
                         selectedEntryId = entry.id
+                    },
+                )
+            }
+        }
+        if (autorecEntries.isNotEmpty()) {
+            item(key = TV_AUTOREC_SHELF_KEY, contentType = "autorec_shelf") {
+                TvAutorecShelf(
+                    title = autorecHeader,
+                    rules = autorecEntries,
+                    rowState = shelfStateFor(TV_AUTOREC_SHELF_KEY),
+                    channelById = channelById,
+                    scheduledCountByRule = scheduledCountByRule,
+                    imageLoader = imageLoader,
+                    cardFocusRequesters = cardFocusRequesters,
+                    onFocusRule = { rule ->
+                        focusMemory.autorecRuleId = rule.id
+                    },
+                    onClickRule = { rule ->
+                        focusMemory.autorecRuleId = rule.id
+                        actionError = null
+                        selectedRuleId = rule.id
                     },
                 )
             }
@@ -378,6 +498,19 @@ internal fun TvRecordingsScreen(
                         TvScrollableDescriptionBox(
                             text = descText,
                             resetKey = entry.id,
+                        )
+                    }
+
+                    val owningRule = entry.autorecId?.let { autorecById[it] }
+                    if (owningRule != null) {
+                        Text(
+                            text = muxStringResource(MuxGridRes.string.autorec_managed_by, owningRule.displayName),
+                            color = MuxGridColors.AccentSoft,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .background(MuxGridColors.AccentSoft.copy(alpha = MuxGridAlphas.TintFill), MuxGridShapes.Badge)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
 
@@ -648,6 +781,50 @@ internal fun TvRecordingsScreen(
                             }
                         }
                     }
+                    val owningRuleForAction = entry.autorecId?.let { autorecById[it] }
+                    if (owningRuleForAction != null) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                selectedEntryId = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = owningRuleForAction.id,
+                                        initialDraft = owningRuleForAction.toDraft(),
+                                        availableSerieslinkUri = owningRuleForAction.serieslinkUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_manage_rule), maxLines = 1, softWrap = false)
+                        }
+                    } else if (entry.title.isNotBlank()) {
+                        Button(
+                            enabled = !actionBusy,
+                            onClick = {
+                                selectedEntryId = null
+                                onOpenAutorecEditor(
+                                    TvAutorecEditorRequest(
+                                        existingId = null,
+                                        initialDraft = AutorecDraft.fromDvrEntry(entry),
+                                        sourceEventStartEpochSec = entry.startEpochSec.takeIf { it > 0L },
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = tvButtonShape(),
+                            colors = tvDialogSecondaryButtonColors(),
+                        ) {
+                            Icon(MuxGridIcons.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(muxStringResource(MuxGridRes.string.autorec_action_auto_record), maxLines = 1, softWrap = false)
+                        }
+                    }
                     Button(
                         enabled = !actionBusy,
                         onClick = { selectedEntryId = null },
@@ -662,6 +839,75 @@ internal fun TvRecordingsScreen(
                 },
             )
         }
+    }
+
+    val selectedRule = selectedRuleId?.let { autorecById[it] }
+    selectedRule?.let { rule ->
+        val toggleErrorMsg = muxStringResource(MuxGridRes.string.autorec_error_toggle_failed)
+        TvAutorecDetailDialog(
+            entry = rule,
+            channels = channels,
+            epgByChannel = epgByChannel,
+            dvrEntries = dvrEntries,
+            nowEpochSec = nowEpochSec,
+            serverZoneId = serverZoneId,
+            imageLoader = imageLoader,
+            busy = actionBusy,
+            errorText = actionError,
+            hasConfirmOpen = pendingDeleteRule != null,
+            onDismiss = { selectedRuleId = null },
+            onEdit = {
+                selectedRuleId = null
+                onOpenAutorecEditor(
+                    TvAutorecEditorRequest(
+                        existingId = rule.id,
+                        initialDraft = rule.toDraft(),
+                        availableSerieslinkUri = rule.serieslinkUri,
+                    ),
+                )
+            },
+            onToggleEnabled = {
+                scope.launch {
+                    actionBusy = true
+                    actionError = null
+                    try {
+                        onToggleAutorecEnabled(rule, !rule.enabled)
+                            .onFailure { actionError = it.message ?: toggleErrorMsg }
+                    } finally {
+                        actionBusy = false
+                    }
+                }
+            },
+            onDelete = { pendingDeleteRule = rule },
+        )
+    }
+
+    pendingDeleteRule?.let { rule ->
+        val spec = dvrConfirmSpec(DvrConfirmKind.DELETE_AUTOREC, rule.displayName)
+        TvConfirmDialog(
+            title = spec.title,
+            message = spec.message,
+            confirmLabel = spec.confirmLabel,
+            isDestructive = spec.isDestructive,
+            enabled = !actionBusy,
+            onDismiss = { pendingDeleteRule = null },
+            onConfirm = {
+                pendingDeleteRule = null
+                scope.launch {
+                    actionBusy = true
+                    actionError = null
+                    try {
+                        onDeleteAutorec(rule.id)
+                            .onSuccess { selectedRuleId = null }
+                            .onFailure { err ->
+                                actionError = err.message ?: spec.failureFallbackMessage
+                            }
+                    } finally {
+                        actionBusy = false
+                    }
+                }
+            },
+        )
     }
 
     pendingConfirm?.let { (kind, entry) ->
@@ -683,6 +929,7 @@ internal fun TvRecordingsScreen(
                             DvrConfirmKind.STOP_AND_SAVE -> onStopRecording(entry.id)
                             DvrConfirmKind.ABORT_RECORDING, DvrConfirmKind.CANCEL_TIMER -> onCancelRecording(entry.id)
                             DvrConfirmKind.DELETE_RECORDING -> onDeleteRecording(entry.id)
+                            DvrConfirmKind.DELETE_AUTOREC -> Result.success(Unit)
                         }
                         result
                             .onSuccess { selectedEntryId = null }

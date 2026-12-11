@@ -70,10 +70,12 @@ Each `HTSMSG-Field` is laid out as:
   - **`channelIcon` format:** Returns `"imagecache/<id>"` (no leading slash) at `htspversion >= 15`, `"/imagecache/<id>"` at `8..14`, or a raw external `http(s)://...` URL if uncached. Normalize all three forms in the Coil fetcher.
 - **Tags:** `tagAdd`, `tagUpdate`, `tagDelete` (`tagId`, `tagName`, `tagMembers`).
 - **EPG Events:** `eventAdd`, `eventUpdate`, `eventDelete`
-  - Key fields: `eventId`, `channelId`, `start`, `stop` (Unix epoch seconds), `title`, `subtitle`, `summary`, `description`, `nextEventId`, `dvrId` (links scheduled/active DVR entry).
+  - Key fields: `eventId`, `channelId`, `start`, `stop` (Unix epoch seconds), `title`, `subtitle`, `summary`, `description`, `nextEventId`, `dvrId` (links scheduled/active DVR entry), `serieslinkUri`, `isNew`, `isRepeat`, `seasonNumber`, `episodeNumber`.
 - **DVR Recordings:** `dvrEntryAdd`, `dvrEntryUpdate`, `dvrEntryDelete`
-  - Key fields: `id` (`u32`), `channel` (`u32`), `start`, `stop`, `startExtra`, `stopExtra`, `title`, `subtitle`, `description`, `state` (`"scheduled"`, `"recording"`, `"completed"`, `"missed"`, `"invalid"`), `error` (`str`), `subscriptionError` (`str`), `streamErrors` (`u32`), `dataErrors` (`u32`), `dataSize` (`s64`), `duplicate` (`u32`), `playposition` (`u32`, **seconds**), `playcount` (`u32`).
+  - Key fields: `id` (`u32`), `channel` (`u32`), `start`, `stop`, `startExtra`, `stopExtra`, `title`, `subtitle`, `description`, `state` (`"scheduled"`, `"recording"`, `"completed"`, `"missed"`, `"invalid"`), `error` (`str`), `subscriptionError` (`str`), `streamErrors` (`u32`), `dataErrors` (`u32`), `dataSize` (`s64`), `duplicate` (`u32`), `playposition` (`u32`, **seconds**), `playcount` (`u32`), `autorecId` (`str` UUID of owning autorec rule), `eventId` (`u32`).
   - *(Note: HTSP always sends `state`, not the HTTP JSON API field `schedStatus`.)*
+- **Auto-Record Rules (Autorec — HTSP v13+):** `autorecEntryAdd`, `autorecEntryUpdate`, `autorecEntryDelete`
+  - Key fields: `id` (`str` UUID), `enabled` (`u32`), `name` (`str`), `title` (`str` regex), `fulltext` (`u32`), `mergetext` (`u32`), `channel` (`u32`, omitted for Any channel), `daysOfWeek` (`u32` bitmask: `0x01` Mon .. `0x40` Sun, `0x7f` every day), `start` & `startWindow` (`s32` minutes from midnight `0..1439`, `-1` = unset; `start > startWindow` wraps overnight), `minDuration` / `maxDuration` (`u32` seconds — camelCase on push), `dupDetect` (`u32`), `broadcastType` (`u32`), `priority` (`u32`), `startExtra` / `stopExtra` (`s64` minutes), `maxCount` (`u32`), `retention` / `removal` (`u32` days), `directory`, `comment`, `serieslinkUri`, `configId`.
 
 ### Control & Media RPCs (Client -> Server)
 - **Heartbeat / Clock Sync:**
@@ -88,6 +90,9 @@ Each `HTSMSG-Field` is laid out as:
   - `cancelDvrEntry` (**v5+**): `id` — cancels `scheduled` entries OR aborts an active `recording` (`SM_CODE_ABORTED`, marking autorec `dont_rerecord`).
   - `deleteDvrEntry` (**v4+**): `id` — aborts/deletes recorded file(s) and removes or expires the entry. *(Note: `removeDvrEntry` does not exist.)*
   - `updateDvrEntry` (**`playposition`/`playcount` in v26/27+**): `id`, `playposition` (seconds), `playcount` (count or special constants). Keeps resume/watched state synced across Phone and TV.
+  - `getDvrConfigs` (**v16+**): returns `dvrconfigs` list (`uuid`, `name`, `comment`).
+  - `addAutorecEntry` (**v13+**) / `updateAutorecEntry` (**v25+**) / `deleteAutorecEntry` (**v13+**): manage server-side automatic recording rules (`id` is a `str` UUID).
+    - **Verified Upstream Quirks (`src/htsp_server.c`):** (1) RPC handlers expect lowercase `minduration`/`maxduration` (whereas push events emit camelCase `minDuration`/`maxDuration`); (2) `channelId` (`s64`, `-1` = any channel on HTSP > 24) **must always be included** in `updateAutorecEntry` because `htsp_serierec_convert()` clears `channel` to `""` when `channelId` is omitted on update.
 - **Virtual File System (`fileOpen` / `fileStat` / `fileRead` / `fileSeek` / `fileClose` — HTSP v8+):**
   - **Permission Catch:** All five `file*` RPCs require **`ACCESS_HTSP_RECORDER`** (`HTSP DVR`), NOT just `ACCESS_HTSP_STREAMING`. Read-only users without `HTSP DVR` receive `noaccess=1` even on `fileOpen("imagecache/...")`, so the picon fetcher falls back to authenticated HTTP (`/imagecache/<id>`).
   - `fileOpen`: `file="dvrfile/<id>"` (or `"imagecache/<id>"`; leading `/` is stripped by server) → Reply: `id` (handle), `size`, `mtime`.

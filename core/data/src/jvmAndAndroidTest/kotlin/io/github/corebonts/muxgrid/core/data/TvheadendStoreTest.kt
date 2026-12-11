@@ -484,4 +484,61 @@ class TvheadendStoreTest {
         assertEquals("Actual Live", nowNext?.now?.title)
         assertEquals("Actual Next", nowNext?.next?.title)
     }
+
+    @Test
+    fun `autorec entries sync atomically sort enabled first and delete cleanly`() {
+        val store = TvheadendStore()
+        store.applyEvent(HtspPushEvent.SyncStarting)
+        store.applyEvent(
+            HtspPushEvent.AutorecEntryAdd(
+                io.github.corebonts.muxgrid.core.model.AutorecEntry(
+                    id = "r2",
+                    enabled = false,
+                    name = "Alpha Paused",
+                    title = "Alpha",
+                ),
+            ),
+        )
+        store.applyEvent(
+            HtspPushEvent.AutorecEntryAdd(
+                io.github.corebonts.muxgrid.core.model.AutorecEntry(
+                    id = "r1",
+                    enabled = true,
+                    name = "Zeta Active",
+                    title = "Zeta",
+                ),
+            ),
+        )
+        store.applyEvent(HtspPushEvent.InitialSyncCompleted)
+
+        assertEquals(listOf("r1", "r2"), store.autorecEntries.value.map { it.id })
+
+        store.applyEvent(
+            HtspPushEvent.AutorecEntryUpdate(
+                io.github.corebonts.muxgrid.core.model.AutorecEntry(
+                    id = "r2",
+                    enabled = true,
+                    name = "Alpha Active",
+                    title = "Alpha",
+                ),
+            ),
+        )
+        assertEquals(listOf("r2", "r1"), store.autorecEntries.value.map { it.id })
+
+        store.applyEvent(HtspPushEvent.AutorecEntryDelete("r1"))
+        assertEquals(listOf("r2"), store.autorecEntries.value.map { it.id })
+
+        // Shadow resync replaces rules cleanly
+        store.applyEvent(HtspPushEvent.SyncStarting)
+        store.applyEvent(
+            HtspPushEvent.AutorecEntryAdd(
+                io.github.corebonts.muxgrid.core.model.AutorecEntry(id = "r3", enabled = true, name = "Fresh", title = "Fresh"),
+            ),
+        )
+        store.applyEvent(HtspPushEvent.InitialSyncCompleted)
+        assertEquals(listOf("r3"), store.autorecEntries.value.map { it.id })
+
+        store.clear()
+        assertEquals(emptyList<String>(), store.autorecEntries.value.map { it.id })
+    }
 }

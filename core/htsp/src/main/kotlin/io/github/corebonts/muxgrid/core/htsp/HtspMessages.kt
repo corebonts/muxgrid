@@ -1,5 +1,10 @@
 package io.github.corebonts.muxgrid.core.htsp
 
+import io.github.corebonts.muxgrid.core.model.AutorecBroadcastType
+import io.github.corebonts.muxgrid.core.model.AutorecDays
+import io.github.corebonts.muxgrid.core.model.AutorecDupDetect
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
+import io.github.corebonts.muxgrid.core.model.AutorecPriority
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ChannelTag
 import io.github.corebonts.muxgrid.core.model.DvrEntry
@@ -98,6 +103,12 @@ data class EventUpdateDelta(
     val nextEventId: Long? = null,
     val dvrId: Long? = null,
     val hasDvrIdField: Boolean = false,
+    val serieslinkUri: String? = null,
+    val hasSerieslinkUriField: Boolean = false,
+    val isNew: Boolean? = null,
+    val isRepeat: Boolean? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
 )
 
 data class DvrEntryUpdateDelta(
@@ -114,6 +125,10 @@ data class DvrEntryUpdateDelta(
     val dataSize: Long? = null,
     val playPositionSec: Long? = null,
     val playCount: Int? = null,
+    val autorecId: String? = null,
+    val hasAutorecIdField: Boolean = false,
+    val eventId: Long? = null,
+    val hasEventIdField: Boolean = false,
 )
 
 sealed interface HtspPushEvent {
@@ -135,6 +150,10 @@ sealed interface HtspPushEvent {
     data class DvrEntryAdd(val entry: DvrEntry) : HtspPushEvent
     data class DvrEntryUpdate(val delta: DvrEntryUpdateDelta) : HtspPushEvent
     data class DvrEntryDelete(val entryId: Long) : HtspPushEvent
+
+    data class AutorecEntryAdd(val entry: AutorecEntry) : HtspPushEvent
+    data class AutorecEntryUpdate(val entry: AutorecEntry) : HtspPushEvent
+    data class AutorecEntryDelete(val entryId: String) : HtspPushEvent
 }
 
 internal object HtspMessageParser {
@@ -234,6 +253,11 @@ internal object HtspMessageParser {
                     description = msg.getString("description"),
                     nextEventId = msg.getLong("nextEventId"),
                     dvrId = msg.getLong("dvrId")?.takeIf { it > 0L },
+                    serieslinkUri = msg.getString("serieslinkUri")?.takeIf { it.isNotBlank() },
+                    isNew = msg.getBoolean("isNew") == true,
+                    isRepeat = msg.getBoolean("isRepeat") == true,
+                    seasonNumber = msg.getInt("seasonNumber")?.takeIf { it > 0 },
+                    episodeNumber = msg.getInt("episodeNumber")?.takeIf { it > 0 },
                 ),
             )
         }
@@ -252,6 +276,12 @@ internal object HtspMessageParser {
                     nextEventId = msg.getLong("nextEventId"),
                     dvrId = msg.getLong("dvrId")?.takeIf { it > 0L },
                     hasDvrIdField = msg.containsKey("dvrId"),
+                    serieslinkUri = msg.getString("serieslinkUri")?.takeIf { it.isNotBlank() },
+                    hasSerieslinkUriField = msg.containsKey("serieslinkUri"),
+                    isNew = if (msg.containsKey("isNew")) msg.getBoolean("isNew") == true else null,
+                    isRepeat = if (msg.containsKey("isRepeat")) msg.getBoolean("isRepeat") == true else null,
+                    seasonNumber = msg.getInt("seasonNumber")?.takeIf { it > 0 },
+                    episodeNumber = msg.getInt("episodeNumber")?.takeIf { it > 0 },
                 ),
             )
         }
@@ -272,6 +302,8 @@ internal object HtspMessageParser {
                     dataSize = msg.getLong("dataSize") ?: 0L,
                     playPositionSec = msg.getLong("playposition") ?: 0L,
                     playCount = msg.getInt("playcount") ?: 0,
+                    autorecId = msg.getString("autorecId")?.takeIf { it.isNotBlank() },
+                    eventId = msg.getLong("eventId")?.takeIf { it > 0L },
                 ),
             )
         }
@@ -292,10 +324,57 @@ internal object HtspMessageParser {
                     dataSize = msg.getLong("dataSize"),
                     playPositionSec = msg.getLong("playposition"),
                     playCount = msg.getInt("playcount"),
+                    autorecId = msg.getString("autorecId")?.takeIf { it.isNotBlank() },
+                    hasAutorecIdField = msg.containsKey("autorecId"),
+                    eventId = msg.getLong("eventId")?.takeIf { it > 0L },
+                    hasEventIdField = msg.containsKey("eventId"),
                 ),
             )
         }
         "dvrEntryDelete" -> msg.getLong("id")?.let { HtspPushEvent.DvrEntryDelete(it) }
+        "autorecEntryAdd" -> parseAutorecEntry(msg)?.let { HtspPushEvent.AutorecEntryAdd(it) }
+        "autorecEntryUpdate" -> parseAutorecEntry(msg)?.let { HtspPushEvent.AutorecEntryUpdate(it) }
+        "autorecEntryDelete" -> msg.getString("id")?.takeIf { it.isNotBlank() }?.let {
+            HtspPushEvent.AutorecEntryDelete(it)
+        }
         else -> null
+    }
+
+    private fun parseAutorecEntry(msg: HtsMap): AutorecEntry? {
+        val id = msg.getString("id")?.takeIf { it.isNotBlank() } ?: return null
+        val rawStart = msg.getInt("start")
+        val rawStartWindow = msg.getInt("startWindow")
+        val validWindow = rawStart != null && rawStartWindow != null &&
+            rawStart in 0 until AutorecEntry.MINUTES_PER_DAY &&
+            rawStartWindow in 0 until AutorecEntry.MINUTES_PER_DAY
+
+        return AutorecEntry(
+            id = id,
+            enabled = msg.getBoolean("enabled") ?: true,
+            name = msg.getString("name") ?: "",
+            title = msg.getString("title") ?: "",
+            fulltext = msg.getBoolean("fulltext") == true,
+            mergetext = msg.getBoolean("mergetext") == true,
+            channelId = msg.getLong("channel")?.takeIf { it >= 0L },
+            daysOfWeek = msg.getInt("daysOfWeek") ?: AutorecDays.EVERY_DAY,
+            startMin = if (validWindow) rawStart else null,
+            startWindowMin = if (validWindow) rawStartWindow else null,
+            minDurationSec = (msg.getInt("minDuration") ?: msg.getInt("minduration") ?: 0).coerceAtLeast(0),
+            maxDurationSec = (msg.getInt("maxDuration") ?: msg.getInt("maxduration") ?: 0).coerceAtLeast(0),
+            dupDetect = AutorecDupDetect.fromWire(msg.getInt("dupDetect")),
+            broadcastType = AutorecBroadcastType.fromWire(msg.getInt("broadcastType")),
+            priority = AutorecPriority.fromWire(msg.getInt("priority")),
+            startExtraMin = (msg.getLong("startExtra") ?: 0L).coerceAtLeast(0L),
+            stopExtraMin = (msg.getLong("stopExtra") ?: 0L).coerceAtLeast(0L),
+            maxCount = (msg.getInt("maxCount") ?: 0).coerceAtLeast(0),
+            retentionDays = (msg.getInt("retention") ?: 0).coerceAtLeast(0),
+            removalDays = (msg.getInt("removal") ?: 0).coerceAtLeast(0),
+            directory = msg.getString("directory") ?: "",
+            comment = msg.getString("comment") ?: "",
+            serieslinkUri = msg.getString("serieslinkUri")?.takeIf { it.isNotBlank() },
+            configId = msg.getString("configId")?.takeIf { it.isNotBlank() },
+            owner = msg.getString("owner")?.takeIf { it.isNotBlank() },
+            creator = msg.getString("creator")?.takeIf { it.isNotBlank() },
+        )
     }
 }

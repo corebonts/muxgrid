@@ -448,10 +448,11 @@ def build_dataset(now_sec: int) -> dict[str, Any]:
         },
     ])
 
-    for dvr_id, ev in scheduled_events:
-        dvr_entries.append({
+    for idx, (dvr_id, ev) in enumerate(scheduled_events):
+        dvr_item: dict[str, Any] = {
             "id": dvr_id,
             "channel": ev["channelId"],
+            "eventId": ev["eventId"],
             "start": ev["start"],
             "stop": ev["stop"],
             "title": ev["title"],
@@ -461,7 +462,59 @@ def build_dataset(now_sec: int) -> dict[str, Any]:
             "dataSize": 0,
             "playposition": 0,
             "playcount": 0,
-        })
+        }
+        if idx == 0:
+            dvr_item["autorecId"] = "demo-autorec-1"
+        dvr_entries.append(dvr_item)
+
+    autorecs: list[dict[str, Any]] = [
+        {
+            "id": "demo-autorec-1",
+            "enabled": 1,
+            "name": "Evening News Hour",
+            "title": "^Evening News Hour$",
+            "fulltext": 0,
+            "channel": 101,
+            "daysOfWeek": 0x1F,
+            "start": 18 * 60,
+            "startWindow": 22 * 60,
+            "minDuration": 0,
+            "maxDuration": 0,
+            "dupDetect": 15,
+            "broadcastType": 0,
+            "priority": 6,
+            "startExtra": 0,
+            "stopExtra": 0,
+            "maxCount": 0,
+            "retention": 0,
+            "removal": 0,
+            "directory": "",
+            "comment": "",
+        },
+        {
+            "id": "demo-autorec-2",
+            "enabled": 1,
+            "name": "Alpine Nature Documentaries",
+            "title": "Dolomites|Glacier|Fjord",
+            "fulltext": 1,
+            "channel": 104,
+            "daysOfWeek": 0x7F,
+            "start": -1,
+            "startWindow": -1,
+            "minDuration": 1800,
+            "maxDuration": 0,
+            "dupDetect": 14,
+            "broadcastType": 0,
+            "priority": 2,
+            "startExtra": 2,
+            "stopExtra": 5,
+            "maxCount": 0,
+            "retention": 0,
+            "removal": 0,
+            "directory": "Nature",
+            "comment": "",
+        },
+    ]
 
     channels_out: list[dict[str, Any]] = []
     for ch_id, num, name, _badge, _rgb, tag_ids, is_radio in CHANNELS:
@@ -492,6 +545,7 @@ def build_dataset(now_sec: int) -> dict[str, Any]:
         "channels": channels_out,
         "events": events,
         "dvr": dvr_entries,
+        "autorecs": autorecs,
     }
 
 
@@ -703,6 +757,9 @@ class MockHtspServer:
         self.picons = picons
         self._stop = threading.Event()
         self._sock: socket.socket | None = None
+        self._autorec_lock = threading.Lock()
+        self._autorecs: dict[str, dict[str, Any]] = {}
+        self._next_autorec_seq = 100
 
     def start(self) -> threading.Thread:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -805,6 +862,11 @@ class MockHtspServer:
                 elif method == "enableAsyncMetadata":
                     conn.sendall(encode_frame(reply))
                     dataset = build_dataset(int(time.time()))
+                    with self._autorec_lock:
+                        if not self._autorecs:
+                            for ar in dataset["autorecs"]:
+                                self._autorecs[ar["id"]] = dict(ar)
+                        autorecs_snapshot = list(self._autorecs.values())
                     for tag in dataset["tags"]:
                         conn.sendall(encode_frame({"method": "tagAdd", **tag}))
                     for ch in dataset["channels"]:
@@ -813,10 +875,13 @@ class MockHtspServer:
                         conn.sendall(encode_frame({"method": "eventAdd", **ev}))
                     for dvr in dataset["dvr"]:
                         conn.sendall(encode_frame({"method": "dvrEntryAdd", **dvr}))
+                    for ar in autorecs_snapshot:
+                        conn.sendall(encode_frame({"method": "autorecEntryAdd", **ar}))
                     conn.sendall(encode_frame({"method": "initialSyncCompleted"}))
                     print(
                         f"[HTSP] Synced {len(dataset['channels'])} channels, "
-                        f"{len(dataset['events'])} events, {len(dataset['dvr'])} DVR entries",
+                        f"{len(dataset['events'])} events, {len(dataset['dvr'])} DVR entries, "
+                        f"{len(autorecs_snapshot)} autorec rules",
                         flush=True,
                     )
 
@@ -857,6 +922,99 @@ class MockHtspServer:
                     if method == "addDvrEntry":
                         reply["id"] = 5099
                     conn.sendall(encode_frame(reply))
+
+                elif method == "addAutorecEntry":
+                    with self._autorec_lock:
+                        self._next_autorec_seq += 1
+                        new_id = f"demo-autorec-{self._next_autorec_seq}"
+                        ch_id = req.get("channelId")
+                        entry: dict[str, Any] = {
+                            "id": new_id,
+                            "enabled": int(req.get("enabled", 1)),
+                            "name": str(req.get("name", "")),
+                            "title": str(req.get("title", "")),
+                            "fulltext": int(req.get("fulltext", 0)),
+                            "daysOfWeek": int(req.get("daysOfWeek", 0x7F)),
+                            "start": int(req.get("start", -1)),
+                            "startWindow": int(req.get("startWindow", -1)),
+                            "minDuration": int(req.get("minduration", 0)),
+                            "maxDuration": int(req.get("maxduration", 0)),
+                            "dupDetect": int(req.get("dupDetect", 15)),
+                            "broadcastType": int(req.get("broadcastType", 0)),
+                            "priority": int(req.get("priority", 6)),
+                            "startExtra": int(req.get("startExtra", 0)),
+                            "stopExtra": int(req.get("stopExtra", 0)),
+                            "maxCount": int(req.get("maxCount", 0)),
+                            "retention": int(req.get("retention", 0)),
+                            "removal": int(req.get("removal", 0)),
+                            "directory": str(req.get("directory", "")),
+                            "comment": str(req.get("comment", "")),
+                        }
+                        if ch_id is not None and int(ch_id) >= 0:
+                            entry["channel"] = int(ch_id)
+                        if req.get("serieslinkUri"):
+                            entry["serieslinkUri"] = str(req["serieslinkUri"])
+                        if req.get("configName"):
+                            entry["configId"] = str(req["configName"])
+                        self._autorecs[new_id] = entry
+                    reply.update({"id": new_id, "success": 1})
+                    conn.sendall(encode_frame(reply))
+                    conn.sendall(encode_frame({"method": "autorecEntryAdd", **entry}))
+
+                elif method == "updateAutorecEntry":
+                    target_id = str(req.get("id", ""))
+                    with self._autorec_lock:
+                        existing = self._autorecs.get(target_id)
+                        if existing is None:
+                            reply.update({"success": 0, "error": "Autorec entry not found"})
+                            updated = None
+                        else:
+                            updated = dict(existing)
+                            for wire_key, store_key in (
+                                ("enabled", "enabled"),
+                                ("name", "name"),
+                                ("title", "title"),
+                                ("fulltext", "fulltext"),
+                                ("daysOfWeek", "daysOfWeek"),
+                                ("start", "start"),
+                                ("startWindow", "startWindow"),
+                                ("minduration", "minDuration"),
+                                ("maxduration", "maxDuration"),
+                                ("dupDetect", "dupDetect"),
+                                ("broadcastType", "broadcastType"),
+                                ("priority", "priority"),
+                                ("startExtra", "startExtra"),
+                                ("stopExtra", "stopExtra"),
+                                ("maxCount", "maxCount"),
+                                ("retention", "retention"),
+                                ("removal", "removal"),
+                                ("directory", "directory"),
+                                ("comment", "comment"),
+                                ("serieslinkUri", "serieslinkUri"),
+                            ):
+                                if wire_key in req:
+                                    updated[store_key] = req[wire_key]
+                            ch_id = req.get("channelId")
+                            if ch_id is not None and int(ch_id) >= 0:
+                                updated["channel"] = int(ch_id)
+                            else:
+                                updated.pop("channel", None)
+                            self._autorecs[target_id] = updated
+                            reply["success"] = 1
+                    conn.sendall(encode_frame(reply))
+                    if updated is not None:
+                        conn.sendall(encode_frame({"method": "autorecEntryUpdate", **updated}))
+
+                elif method == "deleteAutorecEntry":
+                    target_id = str(req.get("id", ""))
+                    with self._autorec_lock:
+                        removed = self._autorecs.pop(target_id, None) is not None
+                    reply["success"] = 1 if removed else 0
+                    if not removed:
+                        reply["error"] = "Autorec entry not found"
+                    conn.sendall(encode_frame(reply))
+                    if removed:
+                        conn.sendall(encode_frame({"method": "autorecEntryDelete", "id": target_id}))
 
                 else:
                     conn.sendall(encode_frame(reply))

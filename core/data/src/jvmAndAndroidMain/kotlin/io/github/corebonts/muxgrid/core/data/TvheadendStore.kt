@@ -1,6 +1,7 @@
 package io.github.corebonts.muxgrid.core.data
 
 import io.github.corebonts.muxgrid.core.htsp.HtspPushEvent
+import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ChannelTag
 import io.github.corebonts.muxgrid.core.model.DvrEntry
@@ -27,12 +28,14 @@ class TvheadendStore(
     private val liveTags = LinkedHashMap<Long, ChannelTag>()
     private val liveEvents = LinkedHashMap<Long, EpgEvent>()
     private val liveDvrEntries = LinkedHashMap<Long, DvrEntry>()
+    private val liveAutorecEntries = LinkedHashMap<String, AutorecEntry>()
 
     private var shadowSyncActive = false
     private val shadowChannels = LinkedHashMap<Long, Channel>()
     private val shadowTags = LinkedHashMap<Long, ChannelTag>()
     private val shadowEvents = LinkedHashMap<Long, EpgEvent>()
     private val shadowDvrEntries = LinkedHashMap<Long, DvrEntry>()
+    private val shadowAutorecEntries = LinkedHashMap<String, AutorecEntry>()
 
     private val _channels = MutableStateFlow<List<Channel>>(emptyList())
     val channels: StateFlow<List<Channel>> = _channels.asStateFlow()
@@ -49,6 +52,9 @@ class TvheadendStore(
     private val _dvrEntries = MutableStateFlow<Map<Long, DvrEntry>>(emptyMap())
     val dvrEntries: StateFlow<Map<Long, DvrEntry>> = _dvrEntries.asStateFlow()
 
+    private val _autorecEntries = MutableStateFlow<List<AutorecEntry>>(emptyList())
+    val autorecEntries: StateFlow<List<AutorecEntry>> = _autorecEntries.asStateFlow()
+
     private var cachedEpgByChannel: Map<Long, List<EpgEvent>> = emptyMap()
 
     fun applyEvent(event: HtspPushEvent) {
@@ -62,6 +68,7 @@ class TvheadendStore(
             var dirtyTags = false
             var dirtyEvents = false
             var dirtyDvr = false
+            var dirtyAutorec = false
 
             for (event in events) {
                 when (event) {
@@ -71,6 +78,7 @@ class TvheadendStore(
                         shadowTags.clear()
                         shadowEvents.clear()
                         shadowDvrEntries.clear()
+                        shadowAutorecEntries.clear()
                     }
                     HtspPushEvent.InitialSyncCompleted -> {
                         if (shadowSyncActive) {
@@ -82,11 +90,14 @@ class TvheadendStore(
                             liveEvents.putAll(shadowEvents)
                             liveDvrEntries.clear()
                             liveDvrEntries.putAll(shadowDvrEntries)
+                            liveAutorecEntries.clear()
+                            liveAutorecEntries.putAll(shadowAutorecEntries)
 
                             shadowChannels.clear()
                             shadowTags.clear()
                             shadowEvents.clear()
                             shadowDvrEntries.clear()
+                            shadowAutorecEntries.clear()
                             shadowSyncActive = false
                         }
                         publishAllLocked()
@@ -94,12 +105,14 @@ class TvheadendStore(
                         dirtyTags = false
                         dirtyEvents = false
                         dirtyDvr = false
+                        dirtyAutorec = false
                     }
                     else -> {
                         val targetChannels = if (shadowSyncActive) shadowChannels else liveChannels
                         val targetTags = if (shadowSyncActive) shadowTags else liveTags
                         val targetEvents = if (shadowSyncActive) shadowEvents else liveEvents
                         val targetDvr = if (shadowSyncActive) shadowDvrEntries else liveDvrEntries
+                        val targetAutorec = if (shadowSyncActive) shadowAutorecEntries else liveAutorecEntries
 
                         val changed = applyMutation(
                             event = event,
@@ -107,6 +120,7 @@ class TvheadendStore(
                             tagsMap = targetTags,
                             eventsMap = targetEvents,
                             dvrMap = targetDvr,
+                            autorecMap = targetAutorec,
                         )
 
                         if (!shadowSyncActive) {
@@ -118,6 +132,7 @@ class TvheadendStore(
                                 }
                                 ChangeScope.EVENTS -> dirtyEvents = true
                                 ChangeScope.DVR -> dirtyDvr = true
+                                ChangeScope.AUTOREC -> dirtyAutorec = true
                                 ChangeScope.NONE -> Unit
                             }
                         }
@@ -134,6 +149,7 @@ class TvheadendStore(
                     publishNowNextLocked(rebuildEpg = false)
                 }
                 if (dirtyDvr) publishDvrLocked()
+                if (dirtyAutorec) publishAutorecLocked()
             }
         }
     }
@@ -153,10 +169,12 @@ class TvheadendStore(
             shadowTags.clear()
             shadowEvents.clear()
             shadowDvrEntries.clear()
+            shadowAutorecEntries.clear()
             liveChannels.clear()
             liveTags.clear()
             liveEvents.clear()
             liveDvrEntries.clear()
+            liveAutorecEntries.clear()
             cachedEpgByChannel = emptyMap()
             publishAllLocked()
         }
@@ -182,6 +200,7 @@ class TvheadendStore(
         TAGS,
         EVENTS,
         DVR,
+        AUTOREC,
     }
 
     private fun applyMutation(
@@ -190,6 +209,7 @@ class TvheadendStore(
         tagsMap: MutableMap<Long, ChannelTag>,
         eventsMap: MutableMap<Long, EpgEvent>,
         dvrMap: MutableMap<Long, DvrEntry>,
+        autorecMap: MutableMap<String, AutorecEntry>,
     ): ChangeScope = when (event) {
         is HtspPushEvent.TagAdd -> {
             tagsMap[event.tag.id] = event.tag
@@ -248,6 +268,11 @@ class TvheadendStore(
                 description = d.description ?: existing.description,
                 nextEventId = d.nextEventId ?: existing.nextEventId,
                 dvrId = if (d.hasDvrIdField) d.dvrId else existing.dvrId,
+                serieslinkUri = if (d.hasSerieslinkUriField) d.serieslinkUri else existing.serieslinkUri,
+                isNew = d.isNew ?: existing.isNew,
+                isRepeat = d.isRepeat ?: existing.isRepeat,
+                seasonNumber = d.seasonNumber ?: existing.seasonNumber,
+                episodeNumber = d.episodeNumber ?: existing.episodeNumber,
             )
             ChangeScope.EVENTS
         }
@@ -273,11 +298,24 @@ class TvheadendStore(
                 dataSize = d.dataSize ?: existing.dataSize,
                 playPositionSec = d.playPositionSec ?: existing.playPositionSec,
                 playCount = d.playCount ?: existing.playCount,
+                autorecId = if (d.hasAutorecIdField) d.autorecId else existing.autorecId,
+                eventId = if (d.hasEventIdField) d.eventId else existing.eventId,
             )
             ChangeScope.DVR
         }
         is HtspPushEvent.DvrEntryDelete -> {
             if (dvrMap.remove(event.entryId) != null) ChangeScope.DVR else ChangeScope.NONE
+        }
+        is HtspPushEvent.AutorecEntryAdd -> {
+            autorecMap[event.entry.id] = event.entry
+            ChangeScope.AUTOREC
+        }
+        is HtspPushEvent.AutorecEntryUpdate -> {
+            autorecMap[event.entry.id] = event.entry
+            ChangeScope.AUTOREC
+        }
+        is HtspPushEvent.AutorecEntryDelete -> {
+            if (autorecMap.remove(event.entryId) != null) ChangeScope.AUTOREC else ChangeScope.NONE
         }
         HtspPushEvent.SyncStarting, HtspPushEvent.InitialSyncCompleted -> ChangeScope.NONE
     }
@@ -287,6 +325,7 @@ class TvheadendStore(
         publishChannelsLocked()
         publishNowNextLocked(rebuildEpg = true)
         publishDvrLocked()
+        publishAutorecLocked()
     }
 
     private fun publishTagsLocked() {
@@ -386,5 +425,13 @@ class TvheadendStore(
 
     private fun publishDvrLocked() {
         _dvrEntries.value = HashMap(liveDvrEntries)
+    }
+
+    private fun publishAutorecLocked() {
+        _autorecEntries.value = liveAutorecEntries.values.sortedWith(
+            compareByDescending<AutorecEntry> { it.enabled }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.displayName }
+                .thenBy { it.id },
+        )
     }
 }
