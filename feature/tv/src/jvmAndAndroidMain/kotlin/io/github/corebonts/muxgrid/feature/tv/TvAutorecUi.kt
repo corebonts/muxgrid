@@ -371,6 +371,8 @@ internal fun TvAutorecDetailDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         minWidth = 600.dp,
         maxWidth = 760.dp,
+        maxHeight = 480.dp,
+        scrollable = false,
     ) {
         MuxGridDetailModalLayout(
             isSplitLayout = true,
@@ -442,6 +444,7 @@ internal fun TvAutorecDetailDialog(
                     nowEpochSec = nowEpochSec,
                     serverZoneId = serverZoneId,
                     imageLoader = imageLoader,
+                    modifier = Modifier.weight(1f, fill = false),
                     maxListHeight = 220.dp,
                 )
             },
@@ -576,6 +579,8 @@ internal fun TvAutorecEditorDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         minWidth = 760.dp,
         maxWidth = 900.dp,
+        maxHeight = 500.dp,
+        scrollable = false,
     ) {
         // Dialog header
         Row(
@@ -600,7 +605,9 @@ internal fun TvAutorecEditorDialog(
 
         // Two-pane split: Scrollable Form (Left) + Always-visible Live Match Preview & Actions (Right)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -608,7 +615,6 @@ internal fun TvAutorecEditorDialog(
             Column(
                 modifier = Modifier
                     .weight(1.2f)
-                    .heightIn(max = 460.dp)
                     .verticalScroll(formScrollState)
                     .padding(end = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -972,7 +978,7 @@ internal fun TvAutorecEditorDialog(
                     nowEpochSec = nowEpochSec,
                     serverZoneId = serverZoneId,
                     imageLoader = imageLoader,
-                    maxListHeight = 310.dp,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
 
                 errorText?.let { err ->
@@ -1125,7 +1131,8 @@ internal fun TvAutorecPreviewPanel(
     nowEpochSec: Long,
     serverZoneId: ZoneId,
     imageLoader: ImageLoader,
-    maxListHeight: androidx.compose.ui.unit.Dp = 240.dp,
+    modifier: Modifier = Modifier,
+    maxListHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
 ) {
     val scope = rememberCoroutineScope()
     val dateLabels = rememberLocalizedDateLabels()
@@ -1134,7 +1141,7 @@ internal fun TvAutorecPreviewPanel(
     val scrollStepPx = with(LocalDensity.current) { 56.dp.toPx() }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(MuxGridColors.CardSurface, MuxGridShapes.Card)
             .border(MuxGridBorders.Hairline, MuxGridColors.CardBorder, MuxGridShapes.Card)
@@ -1209,7 +1216,14 @@ internal fun TvAutorecPreviewPanel(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = maxListHeight)
+                                .weight(1f, fill = false)
+                                .let {
+                                    if (maxListHeight != androidx.compose.ui.unit.Dp.Unspecified) {
+                                        it.heightIn(max = maxListHeight)
+                                    } else {
+                                        it
+                                    }
+                                }
                                 .border(
                                     width = if (showFocusBorder) MuxGridBorders.Focused else 0.dp,
                                     color = if (showFocusBorder) MuxGridColors.FocusBorder else Color.Transparent,
@@ -1758,6 +1772,8 @@ private fun TvAutorecChannelPickerDialog(
         onDismissRequest = onDismiss,
         minWidth = 420.dp,
         maxWidth = 520.dp,
+        maxHeight = 460.dp,
+        scrollable = false,
     ) {
         Text(
             text = muxStringResource(MuxGridRes.string.autorec_pick_channel_title),
@@ -1767,6 +1783,7 @@ private fun TvAutorecChannelPickerDialog(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 340.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1815,11 +1832,14 @@ private fun <T> TvAutorecOptionPickerDialog(
         onDismissRequest = onDismiss,
         minWidth = 400.dp,
         maxWidth = 480.dp,
+        maxHeight = 460.dp,
+        scrollable = false,
     ) {
         Text(text = title, style = MuxGridType.Title, fontSize = 17.sp)
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 320.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

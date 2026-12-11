@@ -607,6 +607,8 @@ internal fun TvModalDialog(
     onDismissRequest: () -> Unit,
     minWidth: Dp = 560.dp,
     maxWidth: Dp = 740.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    scrollable: Boolean = true,
     borderColor: Color = MuxGridColors.CardBorder,
     borderWidth: Dp = MuxGridBorders.Hairline,
     content: @Composable ColumnScope.() -> Unit,
@@ -623,7 +625,9 @@ internal fun TvModalDialog(
     ) {
         Column(
             modifier = Modifier
+                .let { if (!scrollable) it.padding(vertical = 16.dp) else it }
                 .widthIn(min = minWidth, max = maxWidth)
+                .let { if (maxHeight != Dp.Unspecified) it.heightIn(max = maxHeight) else it }
                 .clip(MuxGridShapes.Dialog)
                 .background(MuxGridColors.ModalSurface)
                 .border(borderWidth, borderColor, MuxGridShapes.Dialog)
@@ -654,7 +658,7 @@ internal fun TvModalDialog(
                     }
                 }
                 .desktopDirectionalFocus()
-                .verticalScroll(rememberScrollState())
+                .let { if (scrollable) it.verticalScroll(rememberScrollState()) else it }
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
