@@ -2,6 +2,15 @@
 
 All notable changes to **MuxGrid** are documented in this file.
 
+## [0.11.0] — 2026-12-11 — Rules of engagement
+
+### Auto-Record Rules & Live EPG Match Preview
+- Added end-to-end Tvheadend **Auto-Record (Autorec)** rule management over HTSP (`autorecEntryAdd`, `autorecEntryUpdate`, `autorecEntryDelete`, `addAutorecEntry`, `updateAutorecEntry`, `deleteAutorecEntry`, `getDvrConfigs`), with live sync in `TvheadendStore` and channel-preservation safeguards when toggling rules.
+- Added a client-side **live EPG match preview** (`AutorecMatcher`) mirroring Tvheadend's `dvr_autorec_cmp()` matching rules (title match modes including Contains, Exact, Starts with, and Regex, full-text search, channel/tag scope, days of week, start-time window, duration range, and broadcast type), evaluated against cached EPG data in the server's timezone (`getSysTime`) with clear indicators for already-scheduled timers and server-side-only options.
+- Added **Auto-Record management UI on Mobile** (`:feature:mobile`): a new **Rules** tab in Recordings with quick enable/disable switches, a rule editor bottom sheet with expandable advanced options (duplicate handling, broadcast type, duration, priority, DVR profile, extra padding) and live match preview, plus one-tap **Auto-Record** / **Manage Auto-Record** actions from the Guide, Live player, and Recordings detail sheets.
+- Added **10-ft D-pad Auto-Record UI on Android TV & Desktop** (`:feature:tv`): an **Auto-Record Rules** shelf and detail dialog in Recordings, a two-pane editor dialog with live match preview on the right, and quick **Auto-Record** actions from Guide and Live program details.
+- Localized all new Auto-Record strings across all 6 supported languages (`en`, `de`, `es`, `fr`, `hu`, `pl`) and extended `scripts/mock_tvh_server.py` and `docs/PROTOCOL.md` with autorec support.
+
 ## [0.10.3] — 2026-12-06 — Know your limits
 
 - Capped `libmpv` `demuxer-max-bytes` and `demuxer-max-back-bytes` to a RAM-safe per-direction ceiling based on device memory (`32 MiB`/dir on ≤2.5 GiB TVs, `48 MiB`/dir on ≤4.5 GiB, `64 MiB`/dir on higher-RAM/desktop) so `libmpv` cannot exhaust RAM via in-memory packet metadata or disk-write fallback (`BaseMpvPlaybackEngine`, `MpvPlatformAdapter`, `MpvPlaybackEngine`).
