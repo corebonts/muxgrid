@@ -11,6 +11,15 @@ All notable changes to **MuxGrid** are documented in this file.
 - Added **10-ft D-pad Auto-Record UI on Android TV & Desktop** (`:feature:tv`): an **Auto-Record Rules** shelf and detail dialog in Recordings, a two-pane editor dialog with live match preview on the right, and quick **Auto-Record** actions from Guide and Live program details.
 - Localized all new Auto-Record strings across all 6 supported languages (`en`, `de`, `es`, `fr`, `hu`, `pl`) and extended `scripts/mock_tvh_server.py` and `docs/PROTOCOL.md` with autorec support.
 
+### Bulk Recording Deletion & Series Group Actions
+- Added batched DVR deletion and timer cancellation in `TvheadendRepository` (`removeDvrEntries`) with live progress reporting and partial-failure summaries, excluding active `Recording Now` entries.
+- Added **Mobile bulk management** (`MobileRecordingsScreen`): long-press or tap **Select** to enter multi-selection mode with a contextual top bar (`N selected · size`), quick-select presets (`Select All / Clear`, `Watched`, `> 7 days`, `> 30 days`, `> 90 days`, `Failed / Missing`), tri-state series group checkboxes, single confirmation with freed storage summary, and a **Series Group** menu (**Select Episodes**, **Delete Watched**, **Delete All**).
+- Added **10-ft TV & Desktop bulk management** (`TvRecordingsScreen`): header **Select** toggle with a D-pad-focusable quick-select toolbar, `OK` card checkmarks, single confirmation defaulting focus to **Cancel**, and **Delete Series** / **Delete Watched** / **Delete All** actions in multi-episode recording details, localized across all 6 languages.
+
+### Fixes
+- Fixed Android TV / Desktop Auto-Record dialogs so D-pad Up/Down and IME Next reliably move focus out of text inputs and nested scrollable panes do not bounce the outer dialog scroll (`TvAutorecUi`, `TvFeature`).
+- Fixed a concurrency race in `LocalMediaProxy.closeActiveDvrUpstreams()` where `ConcurrentHashMap.KeySetView.toList()` could throw `NoSuchElementException` when a DVR stream finished concurrently during proxy teardown.
+
 ## [0.10.3] — 2026-12-06 — Know your limits
 
 - Capped `libmpv` `demuxer-max-bytes` and `demuxer-max-back-bytes` to a RAM-safe per-direction ceiling based on device memory (`32 MiB`/dir on ≤2.5 GiB TVs, `48 MiB`/dir on ≤4.5 GiB, `64 MiB`/dir on higher-RAM/desktop) so `libmpv` cannot exhaust RAM via in-memory packet metadata or disk-write fallback (`BaseMpvPlaybackEngine`, `MpvPlatformAdapter`, `MpvPlaybackEngine`).
