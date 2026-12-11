@@ -124,6 +124,37 @@
     <string name="recordings_confirm_delete_title">Törlöd a felvételt?</string>
     <string name="recordings_confirm_delete_message">Törlöd a(z) \"%1$s\" felvételt a Tvheadend tárhelyéről? Ez nem vonható vissza.</string>
     <string name="recordings_confirm_delete_failed">Nem sikerült törölni a felvételt</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d ütemezett időzítő</item>
+        <item quantity="other">%1$d ütemezett időzítő</item>
+    </plurals>
+    <string name="recordings_select">Kijelölés</string>
+    <string name="recordings_selected_count">%1$d kijelölve</string>
+    <string name="recordings_select_episodes">Epizódok kijelölése</string>
+    <string name="recordings_delete_action">Törlés</string>
+    <string name="recordings_remove_action">Eltávolítás</string>
+    <string name="recordings_cancel_timers_action">Időzítők törlése</string>
+    <string name="recordings_delete_series">Sorozat törlése (%1$d)</string>
+    <string name="recordings_delete_watched">Megnézettek törlése (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Összes törlése (%1$d)</string>
+    <string name="recordings_group_watched_count">%1$d megnézve</string>
+    <string name="recordings_preset_watched">Megnézett</string>
+    <string name="recordings_preset_older_7d">&gt; 7 napos</string>
+    <string name="recordings_preset_older_30d">&gt; 30 napos</string>
+    <string name="recordings_preset_older_90d">&gt; 90 napos</string>
+    <string name="recordings_preset_failed">Hibás / Hiányzó</string>
+    <string name="recordings_confirm_bulk_delete_title">Törlöd a felvételeket?</string>
+    <string name="recordings_confirm_bulk_cancel_title">Törlöd az időzítőket?</string>
+    <string name="recordings_confirm_bulk_remove_title">Eltávolítod a kijelölt elemeket?</string>
+    <string name="recordings_confirm_bulk_delete_message">Törlöd ezt: %1$s a Tvheadend tárhelyéről? Ez nem vonható vissza.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">Törlöd ezt: %1$s (%2$s) a Tvheadend tárhelyéről? Ez nem vonható vissza.</string>
+    <string name="recordings_confirm_bulk_cancel_message">Törlöd ezt: %1$s?</string>
+    <string name="recordings_confirm_bulk_mixed_message">Törlöd ezt: %1$s és visszavonod ezt: %2$s? A törölt felvételek nem állíthatók vissza.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">Törlöd ezt: %1$s (%2$s) és visszavonod ezt: %3$s? A törölt felvételek nem állíthatók vissza.</string>
+    <string name="recordings_confirm_series_title">Törlöd a(z) „%1$s” sorozatot?</string>
+    <string name="recordings_batch_progress">Eltávolítás: %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">%1$d / %2$d elem eltávolítva (%3$d sikertelen: %4$s)</string>
+    <string name="recordings_batch_all_failed">Nem sikerült eltávolítani %1$d elemet: %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Hangfolyam</string>

@@ -62,8 +62,9 @@ class MuxGridIconsTest {
             MuxGridIcons.Dns,
             MuxGridIcons.Info,
             MuxGridIcons.MoreHoriz,
+            MuxGridIcons.Checklist,
         )
-        assertEquals(53, icons.size)
+        assertEquals(54, icons.size)
         icons.forEach { vector ->
             assertEquals(24f, vector.defaultWidth.value, "${vector.name} width")
             assertEquals(24f, vector.defaultHeight.value, "${vector.name} height")

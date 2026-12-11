@@ -179,6 +179,7 @@ import io.github.corebonts.muxgrid.core.designsystem.findActiveRecordingForChann
 import io.github.corebonts.muxgrid.core.designsystem.formatDebugInfoReport
 import io.github.corebonts.muxgrid.core.designsystem.formatEpochHm
 import io.github.corebonts.muxgrid.core.designsystem.formatProgramModalMeta
+import io.github.corebonts.muxgrid.core.designsystem.isBulkRemovable
 import io.github.corebonts.muxgrid.core.designsystem.icon
 import io.github.corebonts.muxgrid.core.designsystem.isStartupSyncReady
 import io.github.corebonts.muxgrid.core.designsystem.label
@@ -832,6 +833,7 @@ private fun TvContent(
     var hasDeliveredInitialContentFocus by remember { mutableStateOf(false) }
     var contentFocusRequestNonce by remember { mutableIntStateOf(0) }
     var isGuideSearchOpen by remember { mutableStateOf(false) }
+    var isRecordingsSelectionMode by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier.fillMaxSize().then(
@@ -865,6 +867,9 @@ private fun TvContent(
             LaunchedEffect(activeTab) {
                 if (activeTab != MainTab.GUIDE) {
                     isGuideSearchOpen = false
+                }
+                if (activeTab != MainTab.RECORDINGS) {
+                    isRecordingsSelectionMode = false
                 }
             }
             var railHasFocus by remember { mutableStateOf(false) }
@@ -915,7 +920,7 @@ private fun TvContent(
                     }
                 }
             }
-            PlatformBackHandler(enabled = !railHasFocus && !isGuideSearchOpen && autorecEditorRequest == null) {
+            PlatformBackHandler(enabled = !railHasFocus && !isGuideSearchOpen && !isRecordingsSelectionMode && autorecEditorRequest == null) {
                 railFocusRequestNonce++
             }
             val statusDotColor = connectionStatusDotColor(connectionState)
@@ -924,7 +929,7 @@ private fun TvContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown || isGuideSearchOpen || autorecEditorRequest != null) return@onPreviewKeyEvent false
+                        if (keyEvent.type != KeyEventType.KeyDown || isGuideSearchOpen || isRecordingsSelectionMode || autorecEditorRequest != null) return@onPreviewKeyEvent false
                         when (platformKeyAction(keyEvent)) {
                             TvKeyAction.TAB_1 -> { activeTab = MainTab.LIVE; true }
                             TvKeyAction.TAB_2 -> { activeTab = MainTab.GUIDE; true }
@@ -980,20 +985,38 @@ private fun TvContent(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                        } else if (activeTab == MainTab.RECORDINGS) {
-                            TvFilterChip(
-                                label = muxStringResource(MuxGridRes.string.autorec_new_rule),
-                                selected = false,
-                                leadingIcon = MuxGridIcons.Add,
-                                unselectedContainerColor = MuxGridColors.CardSurface,
-                                unselectedContentColor = MuxGridColors.AccentSoft,
-                                onClick = {
-                                    autorecEditorRequest = TvAutorecEditorRequest(
-                                        existingId = null,
-                                        initialDraft = AutorecDraft(),
+                        } else if (activeTab == MainTab.RECORDINGS && !isRecordingsSelectionMode) {
+                            val hasSelectableRecordings = remember(dvrEntries) {
+                                dvrEntries.values.any { it.isBulkRemovable() }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (hasSelectableRecordings) {
+                                    TvFilterChip(
+                                        label = muxStringResource(MuxGridRes.string.recordings_select),
+                                        selected = false,
+                                        leadingIcon = MuxGridIcons.Checklist,
+                                        unselectedContainerColor = MuxGridColors.CardSurface,
+                                        unselectedContentColor = MuxGridColors.TextSecondary,
+                                        onClick = { isRecordingsSelectionMode = true },
                                     )
-                                },
-                            )
+                                }
+                                TvFilterChip(
+                                    label = muxStringResource(MuxGridRes.string.autorec_new_rule),
+                                    selected = false,
+                                    leadingIcon = MuxGridIcons.Add,
+                                    unselectedContainerColor = MuxGridColors.CardSurface,
+                                    unselectedContentColor = MuxGridColors.AccentSoft,
+                                    onClick = {
+                                        autorecEditorRequest = TvAutorecEditorRequest(
+                                            existingId = null,
+                                            initialDraft = AutorecDraft(),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
 
@@ -1122,6 +1145,8 @@ private fun TvContent(
                                     shelfStateFor = { key -> recordingShelfStates.getOrPut(key) { LazyListState() } },
                                     focusMemory = focusMemory,
                                     focusRequestNonce = contentFocusRequestNonce,
+                                    isSelectionMode = isRecordingsSelectionMode,
+                                    onSetSelectionMode = { isRecordingsSelectionMode = it },
                                     onWatchLiveChannel = { channel ->
                                         playbackEngine.playChannel(channel, repository.hwDecPreset.value)
                                         route = TvRoute.PLAYER
@@ -1133,6 +1158,9 @@ private fun TvContent(
                                     onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                     onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
                                     onDeleteRecording = { dvrId -> repository.deleteRecording(dvrId) },
+                                    onRemoveRecordings = { entries, onProgress ->
+                                        repository.removeRecordings(entries, onProgress)
+                                    },
                                     onToggleWatched = { dvrId, watched -> repository.markRecordingWatched(dvrId, watched) },
                                     onOpenAutorecEditor = { autorecEditorRequest = it },
                                     onToggleAutorecEnabled = { rule, enabled -> repository.setAutorecEnabled(rule, enabled) },

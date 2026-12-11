@@ -126,6 +126,39 @@
     <string name="recordings_confirm_delete_title">Usunąć nagranie?</string>
     <string name="recordings_confirm_delete_message">Usunąć „%1$s” z pamięci serwera Tvheadend? Tej czynności nie można cofnąć.</string>
     <string name="recordings_confirm_delete_failed">Nie udało się usunąć nagrania</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d zaplanowany timer</item>
+        <item quantity="few">%1$d zaplanowane timery</item>
+        <item quantity="many">%1$d zaplanowanych timerów</item>
+        <item quantity="other">%1$d zaplanowanego timera</item>
+    </plurals>
+    <string name="recordings_select">Zaznacz</string>
+    <string name="recordings_selected_count">Zaznaczono: %1$d</string>
+    <string name="recordings_select_episodes">Zaznacz odcinki</string>
+    <string name="recordings_delete_action">Usuń</string>
+    <string name="recordings_remove_action">Usuń</string>
+    <string name="recordings_cancel_timers_action">Anuluj timery</string>
+    <string name="recordings_delete_series">Usuń serię (%1$d)</string>
+    <string name="recordings_delete_watched">Usuń obejrzane (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Usuń wszystko (%1$d)</string>
+    <string name="recordings_group_watched_count">Obejrzane: %1$d</string>
+    <string name="recordings_preset_watched">Obejrzane</string>
+    <string name="recordings_preset_older_7d">&gt; 7 dni</string>
+    <string name="recordings_preset_older_30d">&gt; 30 dni</string>
+    <string name="recordings_preset_older_90d">&gt; 90 dni</string>
+    <string name="recordings_preset_failed">Nieudane / Brak</string>
+    <string name="recordings_confirm_bulk_delete_title">Usunąć nagrania?</string>
+    <string name="recordings_confirm_bulk_cancel_title">Anulować zaplanowane timery?</string>
+    <string name="recordings_confirm_bulk_remove_title">Usunąć zaznaczone elementy?</string>
+    <string name="recordings_confirm_bulk_delete_message">Usunąć %1$s z pamięci Tvheadend? Tej operacji nie można cofnąć.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">Usunąć %1$s (%2$s) z pamięci Tvheadend? Tej operacji nie można cofnąć.</string>
+    <string name="recordings_confirm_bulk_cancel_message">Anulować %1$s?</string>
+    <string name="recordings_confirm_bulk_mixed_message">Usunąć %1$s i anulować %2$s? Usuniętych nagrań nie można odzyskać.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">Usunąć %1$s (%2$s) i anulować %3$s? Usuniętych nagrań nie można odzyskać.</string>
+    <string name="recordings_confirm_series_title">Usunąć „%1$s”?</string>
+    <string name="recordings_batch_progress">Usuwanie %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">Usunięto %1$d z %2$d elementów (%3$d błędów: %4$s)</string>
+    <string name="recordings_batch_all_failed">Nie udało się usunąć %1$d elementów: %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Strumień audio</string>

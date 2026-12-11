@@ -1732,6 +1732,65 @@ fun dvrConfirmSpec(kind: DvrConfirmKind, entryTitle: String): DvrConfirmSpec {
 }
 
 @Composable
+fun bulkRemovalConfirmSpec(
+    summary: BulkRemovalSummary,
+    seriesTitle: String? = null,
+): DvrConfirmSpec {
+    val sizeText = formatFileSize(summary.totalBytes).takeIf { it.isNotEmpty() }
+    val recLabel = if (summary.recordingCount > 0) {
+        muxPluralStringResource(MuxGridRes.plurals.recordings_group_count, summary.recordingCount, summary.recordingCount)
+    } else {
+        ""
+    }
+    val timerLabel = if (summary.timerCount > 0) {
+        muxPluralStringResource(MuxGridRes.plurals.recordings_timer_count, summary.timerCount, summary.timerCount)
+    } else {
+        ""
+    }
+
+    val title = when {
+        !seriesTitle.isNullOrBlank() -> muxStringResource(MuxGridRes.string.recordings_confirm_series_title, seriesTitle)
+        summary.recordingCount > 0 && summary.timerCount > 0 -> muxStringResource(MuxGridRes.string.recordings_confirm_bulk_remove_title)
+        summary.timerCount > 0 -> muxStringResource(MuxGridRes.string.recordings_confirm_bulk_cancel_title)
+        else -> muxStringResource(MuxGridRes.string.recordings_confirm_bulk_delete_title)
+    }
+
+    val message = when {
+        summary.recordingCount > 0 && summary.timerCount > 0 -> {
+            if (sizeText != null) {
+                muxStringResource(MuxGridRes.string.recordings_confirm_bulk_mixed_message_size, recLabel, sizeText, timerLabel)
+            } else {
+                muxStringResource(MuxGridRes.string.recordings_confirm_bulk_mixed_message, recLabel, timerLabel)
+            }
+        }
+        summary.timerCount > 0 -> {
+            muxStringResource(MuxGridRes.string.recordings_confirm_bulk_cancel_message, timerLabel)
+        }
+        else -> {
+            if (sizeText != null) {
+                muxStringResource(MuxGridRes.string.recordings_confirm_bulk_delete_message_size, recLabel, sizeText)
+            } else {
+                muxStringResource(MuxGridRes.string.recordings_confirm_bulk_delete_message, recLabel)
+            }
+        }
+    }
+
+    val actionWord = when {
+        summary.recordingCount > 0 && summary.timerCount > 0 -> muxStringResource(MuxGridRes.string.recordings_remove_action)
+        summary.timerCount > 0 -> muxStringResource(MuxGridRes.string.recordings_cancel_timers_action)
+        else -> muxStringResource(MuxGridRes.string.recordings_delete_action)
+    }
+
+    return DvrConfirmSpec(
+        title = title,
+        message = message,
+        confirmLabel = actionWord,
+        isDestructive = true,
+        failureFallbackMessage = muxStringResource(MuxGridRes.string.recordings_confirm_delete_failed),
+    )
+}
+
+@Composable
 fun MuxGridConfirmDialog(
     title: String,
     message: String,

@@ -669,4 +669,53 @@ class MuxGridGuideFormattersTest {
             resolveModalSubtitleAndDescription("Same text", "same text"),
         )
     }
+
+    @Test
+    fun `bulk selection helpers handle series matching, tri-state groups, presets, and summaries`() {
+        val now = 100L * 86_400L
+        val entries = listOf(
+            DvrEntry(id = 1L, channelId = 1L, startEpochSec = now - 2L * 86_400L, stopEpochSec = now - 2L * 86_400L + 1800L, title = "News", state = DvrState.COMPLETED, dataSize = 1_000L, playCount = 1),
+            DvrEntry(id = 2L, channelId = 1L, startEpochSec = now - 10L * 86_400L, stopEpochSec = now - 10L * 86_400L + 1800L, title = "  news  ", state = DvrState.COMPLETED, dataSize = 2_000L, playCount = 0),
+            DvrEntry(id = 3L, channelId = 1L, startEpochSec = now - 40L * 86_400L, stopEpochSec = now - 40L * 86_400L + 1800L, title = "Movie", state = DvrState.COMPLETED, dataSize = 5_000L, playCount = 1),
+            DvrEntry(id = 4L, channelId = 1L, startEpochSec = now - 100L * 86_400L, stopEpochSec = now - 100L * 86_400L + 1800L, title = "Old Missing", state = DvrState.COMPLETED, error = "File missing", dataSize = 0L),
+            DvrEntry(id = 5L, channelId = 1L, startEpochSec = now - 5L * 86_400L, stopEpochSec = now - 5L * 86_400L + 1800L, title = "Missed Show", state = DvrState.MISSED, dataSize = 0L),
+            DvrEntry(id = 6L, channelId = 1L, startEpochSec = now + 3600L, stopEpochSec = now + 7200L, title = "Upcoming", state = DvrState.SCHEDULED, dataSize = 0L),
+            DvrEntry(id = 7L, channelId = 1L, startEpochSec = now - 600L, stopEpochSec = now + 1800L, title = "Live Rec", state = DvrState.RECORDING, dataSize = 500L),
+        )
+
+        assertTrue(entries[0].isBulkRemovable())
+        assertTrue(entries[5].isBulkRemovable())
+        assertFalse(entries[6].isBulkRemovable())
+
+        // Series matching shares normalization with groupCompletedDvrEntries
+        val series = findCompletedSeriesEpisodes(entries, entries[0])
+        assertEquals(listOf(1L, 2L), series.map { it.id })
+        assertTrue(findCompletedSeriesEpisodes(entries, entries[5]).isEmpty())
+
+        // Tri-state group selection
+        val groups = groupCompletedDvrEntries(entries)
+        val newsGroup = groups.first { it.entries.size == 2 }
+        assertEquals(GroupSelectionState.NONE, newsGroup.selectionState(emptySet()))
+        assertEquals(GroupSelectionState.PARTIAL, newsGroup.selectionState(setOf(1L)))
+        assertEquals(GroupSelectionState.ALL, newsGroup.selectionState(setOf(1L, 2L)))
+        assertEquals(setOf(1L, 2L), toggleGroupSelection(setOf(1L), newsGroup))
+        assertEquals(emptySet<Long>(), toggleGroupSelection(setOf(1L, 2L), newsGroup))
+        assertEquals(3_000L, newsGroup.totalSizeBytes)
+        assertEquals(listOf(1L), newsGroup.watchedEntries.map { it.id })
+
+        // Quick-select presets
+        assertEquals(setOf(1L, 2L, 3L, 4L, 5L, 6L), matchingIdsForPreset(entries, DvrQuickSelectPreset.ALL, now))
+        assertEquals(setOf(1L, 3L), matchingIdsForPreset(entries, DvrQuickSelectPreset.WATCHED, now))
+        assertEquals(setOf(2L, 3L, 4L), matchingIdsForPreset(entries, DvrQuickSelectPreset.OLDER_THAN_7_DAYS, now))
+        assertEquals(setOf(3L, 4L), matchingIdsForPreset(entries, DvrQuickSelectPreset.OLDER_THAN_30_DAYS, now))
+        assertEquals(setOf(4L), matchingIdsForPreset(entries, DvrQuickSelectPreset.OLDER_THAN_90_DAYS, now))
+        assertEquals(setOf(4L, 5L), matchingIdsForPreset(entries, DvrQuickSelectPreset.FAILED_OR_MISSING, now))
+
+        // Summary counts, deduplication, and active-recording exclusion
+        val summary = summarizeBulkRemoval(listOf(entries[0], entries[0], entries[2], entries[5], entries[6]))
+        assertEquals(3, summary.totalCount)
+        assertEquals(2, summary.recordingCount)
+        assertEquals(1, summary.timerCount)
+        assertEquals(6_000L, summary.totalBytes)
+    }
 }

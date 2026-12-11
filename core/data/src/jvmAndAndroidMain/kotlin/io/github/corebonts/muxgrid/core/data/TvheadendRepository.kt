@@ -8,6 +8,7 @@ import io.github.corebonts.muxgrid.core.htsp.HtspVfsClient
 import io.github.corebonts.muxgrid.core.model.AutorecDraft
 import io.github.corebonts.muxgrid.core.model.AutorecEntry
 import io.github.corebonts.muxgrid.core.model.BackgroundPlaybackMode
+import io.github.corebonts.muxgrid.core.model.BatchDvrRemovalResult
 import io.github.corebonts.muxgrid.core.model.Channel
 import io.github.corebonts.muxgrid.core.model.ChannelTag
 import io.github.corebonts.muxgrid.core.model.ConnectionState
@@ -459,6 +460,22 @@ class TvheadendRepository(
         settings.removeLocalDvrProgress(dvrId)
     }
 
+    /**
+     * Sequentially deletes completed/failed recordings and cancels scheduled timers.
+     * Actively recording entries ([DvrState.RECORDING]) are always skipped as a safety guard.
+     */
+    suspend fun removeRecordings(
+        entries: List<DvrEntry>,
+        onProgress: ((completed: Int, total: Int) -> Unit)? = null,
+    ): BatchDvrRemovalResult = executeBatchDvrRemoval(
+        entries = entries,
+        resolveLatest = { entry -> _dvrEntries.value[entry.id] ?: entry },
+        deleteEntry = { id -> htspClient.deleteDvrEntry(id) },
+        cancelEntry = { id -> htspClient.cancelDvrEntry(id) },
+        removeLocalProgress = { id -> settings.removeLocalDvrProgress(id) },
+        onProgress = onProgress,
+    )
+
     suspend fun getDvrConfigs(): Result<List<DvrConfigInfo>> = runCatchingSuspend {
         htspClient.getDvrConfigs()
     }
@@ -557,6 +574,70 @@ class TvheadendRepository(
         val chName = store.getChannel(entry.channelId)?.name
         return entry to chName
     }
+}
+
+internal suspend fun executeBatchDvrRemoval(
+    entries: List<DvrEntry>,
+    resolveLatest: (DvrEntry) -> DvrEntry = { it },
+    deleteEntry: suspend (Long) -> Unit,
+    cancelEntry: suspend (Long) -> Unit,
+    removeLocalProgress: suspend (Long) -> Unit,
+    onProgress: ((completed: Int, total: Int) -> Unit)? = null,
+): BatchDvrRemovalResult {
+    val targets = LinkedHashMap<Long, DvrEntry>()
+    for (entry in entries) {
+        if (entry.id !in targets) {
+            val latest = resolveLatest(entry)
+            if (latest.state != DvrState.RECORDING) {
+                targets[entry.id] = latest
+            }
+        }
+    }
+    val targetList = targets.values.toList()
+    val total = targetList.size
+    if (total == 0) {
+        return BatchDvrRemovalResult(requestedCount = 0, succeededCount = 0)
+    }
+
+    var succeeded = 0
+    val failedIds = ArrayList<Long>()
+    var firstError: String? = null
+
+    targetList.forEachIndexed { index, initial ->
+        val current = resolveLatest(initial)
+        if (current.state == DvrState.RECORDING) {
+            // Re-checked right before RPC in case a scheduled timer started recording mid-batch.
+            failedIds.add(current.id)
+            if (firstError == null) {
+                firstError = "Recording is currently in progress"
+            }
+        } else {
+            try {
+                if (current.state == DvrState.SCHEDULED) {
+                    cancelEntry(current.id)
+                } else {
+                    deleteEntry(current.id)
+                }
+                removeLocalProgress(current.id)
+                succeeded++
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                failedIds.add(current.id)
+                if (firstError == null) {
+                    firstError = e.message ?: e::class.simpleName
+                }
+            }
+        }
+        onProgress?.invoke(index + 1, total)
+    }
+
+    return BatchDvrRemovalResult(
+        requestedCount = total,
+        succeededCount = succeeded,
+        failedIds = failedIds,
+        firstErrorMessage = firstError,
+    )
 }
 
 internal fun mergeDvrEntriesWithLocalProgress(

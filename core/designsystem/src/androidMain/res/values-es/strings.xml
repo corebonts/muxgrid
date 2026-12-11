@@ -124,6 +124,37 @@
     <string name="recordings_confirm_delete_title">¿Eliminar la grabación?</string>
     <string name="recordings_confirm_delete_message">¿Eliminar «%1$s» del almacenamiento de Tvheadend? Esta acción no se puede deshacer.</string>
     <string name="recordings_confirm_delete_failed">No se pudo eliminar la grabación</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d temporizador programado</item>
+        <item quantity="other">%1$d temporizadores programados</item>
+    </plurals>
+    <string name="recordings_select">Seleccionar</string>
+    <string name="recordings_selected_count">%1$d seleccionados</string>
+    <string name="recordings_select_episodes">Seleccionar episodios</string>
+    <string name="recordings_delete_action">Eliminar</string>
+    <string name="recordings_remove_action">Quitar</string>
+    <string name="recordings_cancel_timers_action">Cancelar temporizadores</string>
+    <string name="recordings_delete_series">Eliminar serie (%1$d)</string>
+    <string name="recordings_delete_watched">Eliminar vistos (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Eliminar todo (%1$d)</string>
+    <string name="recordings_group_watched_count">%1$d vistos</string>
+    <string name="recordings_preset_watched">Vistos</string>
+    <string name="recordings_preset_older_7d">&gt; 7 días</string>
+    <string name="recordings_preset_older_30d">&gt; 30 días</string>
+    <string name="recordings_preset_older_90d">&gt; 90 días</string>
+    <string name="recordings_preset_failed">Fallidos / Ausentes</string>
+    <string name="recordings_confirm_bulk_delete_title">¿Eliminar grabaciones?</string>
+    <string name="recordings_confirm_bulk_cancel_title">¿Cancelar temporizadores?</string>
+    <string name="recordings_confirm_bulk_remove_title">¿Quitar elementos seleccionados?</string>
+    <string name="recordings_confirm_bulk_delete_message">¿Eliminar %1$s del almacenamiento de Tvheadend? Esta acción no se puede deshacer.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">¿Eliminar %1$s (%2$s) del almacenamiento de Tvheadend? Esta acción no se puede deshacer.</string>
+    <string name="recordings_confirm_bulk_cancel_message">¿Cancelar %1$s?</string>
+    <string name="recordings_confirm_bulk_mixed_message">¿Eliminar %1$s y cancelar %2$s? Las grabaciones eliminadas no se pueden recuperar.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">¿Eliminar %1$s (%2$s) y cancelar %3$s? Las grabaciones eliminadas no se pueden recuperar.</string>
+    <string name="recordings_confirm_series_title">¿Eliminar «%1$s»?</string>
+    <string name="recordings_batch_progress">Eliminando %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">Se quitaron %1$d de %2$d elementos (%3$d fallaron: %4$s)</string>
+    <string name="recordings_batch_all_failed">No se pudieron quitar %1$d elementos: %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Flujo de audio</string>

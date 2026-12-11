@@ -23,7 +23,42 @@ data class DvrSeriesGroup(
     val title: String,
     val entries: List<DvrEntry>,
     val latestStartEpochSec: Long,
-)
+) {
+    val watchedEntries: List<DvrEntry>
+        get() = entries.filter { it.isWatched }
+
+    val totalSizeBytes: Long
+        get() = entries.sumOf { it.dataSize.coerceAtLeast(0L) }
+}
+
+enum class GroupSelectionState {
+    NONE,
+    PARTIAL,
+    ALL,
+}
+
+enum class DvrQuickSelectPreset {
+    ALL,
+    WATCHED,
+    OLDER_THAN_7_DAYS,
+    OLDER_THAN_30_DAYS,
+    OLDER_THAN_90_DAYS,
+    FAILED_OR_MISSING,
+}
+
+data class BulkRemovalSummary(
+    val entries: List<DvrEntry>,
+    val recordingCount: Int,
+    val timerCount: Int,
+    val totalBytes: Long,
+) {
+    val totalCount: Int get() = entries.size
+}
+
+fun DvrEntry.isBulkRemovable(): Boolean = state != DvrState.RECORDING
+
+internal fun normalizedDvrSeriesKey(entry: DvrEntry): String =
+    entry.title.trim().lowercase(Locale.getDefault()).ifEmpty { "recording-${entry.id}" }
 
 fun groupCompletedDvrEntries(
     entries: Collection<DvrEntry>,
@@ -34,7 +69,7 @@ fun groupCompletedDvrEntries(
 
     val grouped = LinkedHashMap<String, MutableList<DvrEntry>>()
     for (entry in completed.sortedByDescending { it.startEpochSec }) {
-        val normalizedKey = entry.title.trim().lowercase(Locale.getDefault()).ifEmpty { "recording-${entry.id}" }
+        val normalizedKey = normalizedDvrSeriesKey(entry)
         grouped.getOrPut(normalizedKey) { ArrayList() }.add(entry)
     }
 
@@ -47,6 +82,106 @@ fun groupCompletedDvrEntries(
             latestStartEpochSec = sorted.first().startEpochSec,
         )
     }.sortedByDescending { it.latestStartEpochSec }
+}
+
+fun findCompletedSeriesEpisodes(
+    entries: Collection<DvrEntry>,
+    target: DvrEntry,
+): List<DvrEntry> {
+    if (target.state != DvrState.COMPLETED) return emptyList()
+    val targetKey = normalizedDvrSeriesKey(target)
+    return entries
+        .filter { it.state == DvrState.COMPLETED && normalizedDvrSeriesKey(it) == targetKey }
+        .sortedByDescending { it.startEpochSec }
+}
+
+fun DvrSeriesGroup.selectionState(selectedIds: Set<Long>): GroupSelectionState {
+    if (entries.isEmpty()) return GroupSelectionState.NONE
+    var selectedCount = 0
+    for (entry in entries) {
+        if (entry.id in selectedIds) selectedCount++
+    }
+    return when (selectedCount) {
+        0 -> GroupSelectionState.NONE
+        entries.size -> GroupSelectionState.ALL
+        else -> GroupSelectionState.PARTIAL
+    }
+}
+
+fun toggleGroupSelection(
+    selectedIds: Set<Long>,
+    group: DvrSeriesGroup,
+): Set<Long> {
+    val groupIds = group.entries.map { it.id }
+    return if (group.selectionState(selectedIds) == GroupSelectionState.ALL) {
+        selectedIds - groupIds.toSet()
+    } else {
+        selectedIds + groupIds
+    }
+}
+
+private const val SECONDS_PER_DAY = 86_400L
+
+fun matchingIdsForPreset(
+    scopeEntries: Collection<DvrEntry>,
+    preset: DvrQuickSelectPreset,
+    nowEpochSec: Long,
+): Set<Long> {
+    val removable = scopeEntries.filter { it.isBulkRemovable() }
+    if (removable.isEmpty()) return emptySet()
+
+    fun isOlderThanDays(entry: DvrEntry, days: Long): Boolean {
+        if (entry.state == DvrState.SCHEDULED) return false
+        val referenceEpoch = entry.stopEpochSec.takeIf { it > 0L } ?: entry.startEpochSec
+        if (referenceEpoch <= 0L) return false
+        return referenceEpoch <= nowEpochSec - days * SECONDS_PER_DAY
+    }
+
+    return when (preset) {
+        DvrQuickSelectPreset.ALL -> removable.mapTo(LinkedHashSet()) { it.id }
+        DvrQuickSelectPreset.WATCHED -> removable
+            .filter { it.state == DvrState.COMPLETED && it.isWatched }
+            .mapTo(LinkedHashSet()) { it.id }
+        DvrQuickSelectPreset.OLDER_THAN_7_DAYS -> removable
+            .filter { isOlderThanDays(it, 7L) }
+            .mapTo(LinkedHashSet()) { it.id }
+        DvrQuickSelectPreset.OLDER_THAN_30_DAYS -> removable
+            .filter { isOlderThanDays(it, 30L) }
+            .mapTo(LinkedHashSet()) { it.id }
+        DvrQuickSelectPreset.OLDER_THAN_90_DAYS -> removable
+            .filter { isOlderThanDays(it, 90L) }
+            .mapTo(LinkedHashSet()) { it.id }
+        DvrQuickSelectPreset.FAILED_OR_MISSING -> removable
+            .filter { it.state == DvrState.MISSED || it.state == DvrState.INVALID || it.isFileMissing }
+            .mapTo(LinkedHashSet()) { it.id }
+    }
+}
+
+fun summarizeBulkRemoval(entries: Collection<DvrEntry>): BulkRemovalSummary {
+    val unique = LinkedHashMap<Long, DvrEntry>()
+    for (entry in entries) {
+        if (entry.isBulkRemovable() && entry.id !in unique) {
+            unique[entry.id] = entry
+        }
+    }
+    val list = unique.values.toList()
+    var recordingCount = 0
+    var timerCount = 0
+    var totalBytes = 0L
+    for (entry in list) {
+        if (entry.state == DvrState.SCHEDULED) {
+            timerCount++
+        } else {
+            recordingCount++
+            totalBytes += entry.dataSize.coerceAtLeast(0L)
+        }
+    }
+    return BulkRemovalSummary(
+        entries = list,
+        recordingCount = recordingCount,
+        timerCount = timerCount,
+        totalBytes = totalBytes,
+    )
 }
 
 class DvrLookupIndex(

@@ -137,6 +137,16 @@ data class LocalDvrProgress(
     val playCount: Int,
 )
 
+data class BatchDvrRemovalResult(
+    val requestedCount: Int,
+    val succeededCount: Int,
+    val failedIds: List<Long> = emptyList(),
+    val firstErrorMessage: String? = null,
+) {
+    val failedCount: Int get() = failedIds.size
+    val isCompleteSuccess: Boolean get() = failedIds.isEmpty()
+}
+
 enum class MainTab {
     LIVE,
     GUIDE,

@@ -131,6 +131,37 @@
     <string name="recordings_confirm_delete_title">Delete Recording?</string>
     <string name="recordings_confirm_delete_message">Delete \"%1$s\" from Tvheadend storage? This cannot be undone.</string>
     <string name="recordings_confirm_delete_failed">Failed to delete recording</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d scheduled timer</item>
+        <item quantity="other">%1$d scheduled timers</item>
+    </plurals>
+    <string name="recordings_select">Select</string>
+    <string name="recordings_selected_count">%1$d selected</string>
+    <string name="recordings_select_episodes">Select Episodes</string>
+    <string name="recordings_delete_action">Delete</string>
+    <string name="recordings_remove_action">Remove</string>
+    <string name="recordings_cancel_timers_action">Cancel Timers</string>
+    <string name="recordings_delete_series">Delete Series (%1$d)</string>
+    <string name="recordings_delete_watched">Delete Watched (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Delete All (%1$d)</string>
+    <string name="recordings_group_watched_count">%1$d watched</string>
+    <string name="recordings_preset_watched">Watched</string>
+    <string name="recordings_preset_older_7d">&gt; 7 days</string>
+    <string name="recordings_preset_older_30d">&gt; 30 days</string>
+    <string name="recordings_preset_older_90d">&gt; 90 days</string>
+    <string name="recordings_preset_failed">Failed / Missing</string>
+    <string name="recordings_confirm_bulk_delete_title">Delete Recordings?</string>
+    <string name="recordings_confirm_bulk_cancel_title">Cancel Scheduled Timers?</string>
+    <string name="recordings_confirm_bulk_remove_title">Remove Selected Items?</string>
+    <string name="recordings_confirm_bulk_delete_message">Delete %1$s from Tvheadend storage? This cannot be undone.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">Delete %1$s (%2$s) from Tvheadend storage? This cannot be undone.</string>
+    <string name="recordings_confirm_bulk_cancel_message">Cancel %1$s?</string>
+    <string name="recordings_confirm_bulk_mixed_message">Delete %1$s and cancel %2$s? Deleted recordings cannot be undone.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">Delete %1$s (%2$s) and cancel %3$s? Deleted recordings cannot be undone.</string>
+    <string name="recordings_confirm_series_title">Delete \"%1$s\"?</string>
+    <string name="recordings_batch_progress">Removing %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">Removed %1$d of %2$d items (%3$d failed: %4$s)</string>
+    <string name="recordings_batch_all_failed">Failed to remove %1$d items: %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Audio Stream</string>

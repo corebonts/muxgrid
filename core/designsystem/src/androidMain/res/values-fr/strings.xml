@@ -124,6 +124,37 @@
     <string name="recordings_confirm_delete_title">Supprimer l’enregistrement ?</string>
     <string name="recordings_confirm_delete_message">Supprimer « %1$s » du stockage de Tvheadend ? Cette action est irréversible.</string>
     <string name="recordings_confirm_delete_failed">Impossible de supprimer l’enregistrement</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d programmation</item>
+        <item quantity="other">%1$d programmations</item>
+    </plurals>
+    <string name="recordings_select">Sélectionner</string>
+    <string name="recordings_selected_count">%1$d sélectionnés</string>
+    <string name="recordings_select_episodes">Sélectionner les épisodes</string>
+    <string name="recordings_delete_action">Supprimer</string>
+    <string name="recordings_remove_action">Retirer</string>
+    <string name="recordings_cancel_timers_action">Annuler les programmations</string>
+    <string name="recordings_delete_series">Supprimer la série (%1$d)</string>
+    <string name="recordings_delete_watched">Supprimer les vus (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Tout supprimer (%1$d)</string>
+    <string name="recordings_group_watched_count">%1$d vus</string>
+    <string name="recordings_preset_watched">Vus</string>
+    <string name="recordings_preset_older_7d">&gt; 7 jours</string>
+    <string name="recordings_preset_older_30d">&gt; 30 jours</string>
+    <string name="recordings_preset_older_90d">&gt; 90 jours</string>
+    <string name="recordings_preset_failed">Échoués / Manquants</string>
+    <string name="recordings_confirm_bulk_delete_title">Supprimer les enregistrements ?</string>
+    <string name="recordings_confirm_bulk_cancel_title">Annuler les programmations ?</string>
+    <string name="recordings_confirm_bulk_remove_title">Supprimer les éléments sélectionnés ?</string>
+    <string name="recordings_confirm_bulk_delete_message">Supprimer %1$s du stockage Tvheadend ? Cette action est irréversible.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">Supprimer %1$s (%2$s) du stockage Tvheadend ? Cette action est irréversible.</string>
+    <string name="recordings_confirm_bulk_cancel_message">Annuler %1$s ?</string>
+    <string name="recordings_confirm_bulk_mixed_message">Supprimer %1$s et annuler %2$s ? Les enregistrements supprimés ne peuvent pas être récupérés.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">Supprimer %1$s (%2$s) et annuler %3$s ? Les enregistrements supprimés ne peuvent pas être récupérés.</string>
+    <string name="recordings_confirm_series_title">Supprimer « %1$s » ?</string>
+    <string name="recordings_batch_progress">Suppression %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">%1$d sur %2$d éléments supprimés (%3$d en échec : %4$s)</string>
+    <string name="recordings_batch_all_failed">Impossible de supprimer %1$d éléments : %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Flux audio</string>

@@ -426,6 +426,9 @@ fun MobileRoot(
                                 onStopRecording = { dvrId -> repository.stopRecording(dvrId) },
                                 onCancelRecording = { dvrId -> repository.cancelRecording(dvrId) },
                                 onDeleteRecording = { dvrId -> repository.deleteRecording(dvrId) },
+                                onRemoveRecordings = { entries, onProgress ->
+                                    repository.removeRecordings(entries, onProgress)
+                                },
                                 onToggleWatched = { dvrId, watched -> repository.markRecordingWatched(dvrId, watched) },
                                 onOpenAutorecEditor = { autorecEditorRequest = it },
                                 onToggleAutorecEnabled = { rule, enabled -> repository.setAutorecEnabled(rule, enabled) },

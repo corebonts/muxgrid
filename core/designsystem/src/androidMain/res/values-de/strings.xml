@@ -124,6 +124,37 @@
     <string name="recordings_confirm_delete_title">Aufnahme löschen?</string>
     <string name="recordings_confirm_delete_message">„%1$s“ vom Tvheadend-Server löschen? Das lässt sich nicht rückgängig machen.</string>
     <string name="recordings_confirm_delete_failed">Aufnahme konnte nicht gelöscht werden</string>
+    <plurals name="recordings_timer_count">
+        <item quantity="one">%1$d geplanter Timer</item>
+        <item quantity="other">%1$d geplante Timer</item>
+    </plurals>
+    <string name="recordings_select">Auswählen</string>
+    <string name="recordings_selected_count">%1$d ausgewählt</string>
+    <string name="recordings_select_episodes">Folgen auswählen</string>
+    <string name="recordings_delete_action">Löschen</string>
+    <string name="recordings_remove_action">Entfernen</string>
+    <string name="recordings_cancel_timers_action">Timer abbrechen</string>
+    <string name="recordings_delete_series">Serie löschen (%1$d)</string>
+    <string name="recordings_delete_watched">Gesehene löschen (%1$d)</string>
+    <string name="recordings_delete_all_in_group">Alle löschen (%1$d)</string>
+    <string name="recordings_group_watched_count">%1$d gesehen</string>
+    <string name="recordings_preset_watched">Gesehen</string>
+    <string name="recordings_preset_older_7d">&gt; 7 Tage</string>
+    <string name="recordings_preset_older_30d">&gt; 30 Tage</string>
+    <string name="recordings_preset_older_90d">&gt; 90 Tage</string>
+    <string name="recordings_preset_failed">Fehlgeschlagen</string>
+    <string name="recordings_confirm_bulk_delete_title">Aufnahmen löschen?</string>
+    <string name="recordings_confirm_bulk_cancel_title">Geplante Timer abbrechen?</string>
+    <string name="recordings_confirm_bulk_remove_title">Ausgewählte Einträge entfernen?</string>
+    <string name="recordings_confirm_bulk_delete_message">%1$s aus dem Tvheadend-Speicher löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="recordings_confirm_bulk_delete_message_size">%1$s (%2$s) aus dem Tvheadend-Speicher löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="recordings_confirm_bulk_cancel_message">%1$s abbrechen?</string>
+    <string name="recordings_confirm_bulk_mixed_message">%1$s löschen und %2$s abbrechen? Gelöschte Aufnahmen können nicht wiederhergestellt werden.</string>
+    <string name="recordings_confirm_bulk_mixed_message_size">%1$s (%2$s) löschen und %3$s abbrechen? Gelöschte Aufnahmen können nicht wiederhergestellt werden.</string>
+    <string name="recordings_confirm_series_title">„%1$s“ löschen?</string>
+    <string name="recordings_batch_progress">Entferne %1$d / %2$d…</string>
+    <string name="recordings_batch_partial_failure">%1$d von %2$d Einträgen entfernt (%3$d fehlgeschlagen: %4$s)</string>
+    <string name="recordings_batch_all_failed">%1$d Einträge konnten nicht entfernt werden: %2$s</string>
 
     <!-- Player & Display Options -->
     <string name="player_audio_stream">Audiostream</string>
