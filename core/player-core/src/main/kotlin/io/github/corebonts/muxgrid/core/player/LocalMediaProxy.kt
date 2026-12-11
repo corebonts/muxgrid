@@ -161,9 +161,10 @@ class LocalMediaProxy(
     }
 
     private fun closeActiveDvrUpstreams() {
-        val dvrHandles = activeDvrUpstreams.toList()
-        for (handle in dvrHandles) {
-            activeDvrUpstreams.remove(handle)
+        val iterator = activeDvrUpstreams.iterator()
+        while (iterator.hasNext()) {
+            val handle = iterator.next()
+            iterator.remove()
             handle.close()
         }
     }

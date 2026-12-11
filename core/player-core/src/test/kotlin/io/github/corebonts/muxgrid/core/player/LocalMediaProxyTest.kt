@@ -904,6 +904,39 @@ class LocalMediaProxyTest {
         }
     }
 
+    @Test
+    fun `stopActiveStream does not throw when DVR stream completes concurrently`() {
+        val payload = ByteArray(1024) { it.toByte() }
+        val proxy = LocalMediaProxy(
+            serverBaseUrlProvider = { null },
+            ticketProvider = { StreamTicket("", "") },
+            growingFileOpener = {
+                object : GrowingDvrFile {
+                    override val initialSize: Long = payload.size.toLong()
+                    override suspend fun statSize(): Long = payload.size.toLong()
+                    override suspend fun read(offset: Long, size: Int): ByteArray {
+                        val off = offset.toInt()
+                        if (off >= payload.size) return ByteArray(0)
+                        return payload.copyOfRange(off, minOf(payload.size, off + size))
+                    }
+                    override fun close() = Unit
+                }
+            },
+            isDvrRecordingProvider = { false },
+            growingPollIntervalMs = 20L,
+        )
+        try {
+            repeat(100) { i ->
+                val conn = URL(proxy.growingDvrStreamUrl(900L + i)).openConnection() as HttpURLConnection
+                assertEquals(200, conn.responseCode)
+                assertEquals(payload.size, conn.inputStream.readBytes().size)
+                proxy.stopActiveStream()
+            }
+        } finally {
+            proxy.close()
+        }
+    }
+
     private fun httpGet(url: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         assertEquals(200, conn.responseCode)
